@@ -114,10 +114,21 @@ const explain=(note,m,ply)=>note?(note.length<34?fmt(note)+' '+fmt(describe(m,pl
 const lvlHTML=n=>`<span class="lvl" title="Dificultad ${n} de 3">${[1,2,3].map(i=>`<i class="${i<=n?'f':''}"></i>`).join('')}</span>`;
 const sideBadge=s=>s==='w'?'<span class="badge w">Con blancas</span>':'<span class="badge b">Con negras</span>';
 function findOpening(sans){let best=null,bl=0;for(const o of OPENINGS){let k=0;while(k<sans.length&&k<o.mv.length&&o.mv[k]===sans[k])k++;if(k===sans.length||k===o.mv.length){if(k>bl||(k===bl&&best&&o.mv.length<best.mv.length)){bl=k;best=o}}}return bl>=2?best:null}
+function openingLabel(h){if(!h.length)return null;let exact=null;const cands=[];
+ for(const o of OPENINGS){let k=0;while(k<h.length&&k<o.mv.length&&o.mv[k]===h[k])k++;
+  if(k===o.mv.length&&(!exact||o.mv.length>exact.mv.length))exact=o;else if(k===h.length)cands.push(o)}
+ if(exact&&(!cands.length||exact.mv.length===h.length||!cands.some(c=>c.fam===exact.fam)))return {name:exact.name,eco:exact.eco};
+ if(!cands.length)return exact?{name:exact.name,eco:exact.eco}:null;
+ const fams=[...new Set(cands.map(c=>c.fam))];
+ if(fams.length===1)return {name:cands.length===1?cands[0].name:fams[0],eco:cands.length===1?cands[0].eco:''};
+ const cats=[...new Set(cands.map(c=>c.cat))];
+ if(cats.length===1)return {name:CATS[cats[0]]+' · aún puede ser: '+fams.slice(0,4).join(', ')+(fams.length>4?'…':''),eco:''};
+ return {name:'Varias posibles: '+fams.slice(0,4).join(', ')+(fams.length>4?'…':''),eco:''}}
+const openingHTML=(h,empty)=>{const o=openingLabel(h);return o?`Apertura: <b>${esc(o.name)}</b>${o.eco?` <span class="kick">(${o.eco})</span>`:''}`:h.length?'Apertura: fuera de la libreta':empty}
 function bookMoves(sans){const res={};for(const o of OPENINGS){if(o.mv.length<=sans.length)continue;let ok=true;for(let k=0;k<sans.length;k++)if(o.mv[k]!==sans[k]){ok=false;break}if(ok){const m=o.mv[sans.length];(res[m]=res[m]||[]).push(o)}}return res}
 
 /* ---------- router ---------- */
-const VIEWS=['inicio','biblioteca','estudio','entrenar','jugar','trampas','quiz'];
+const VIEWS=['inicio','biblioteca','estudio','entrenar','jugar','libre','trampas','quiz'];
 let current='inicio';
 function route(){let v=(location.hash||'#inicio').slice(1);if(!VIEWS.includes(v))v='inicio';current=v;
  $$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
@@ -246,7 +257,7 @@ function initPlay(){plBoard=Board($('#bPlay'),{onMove:plMove});plPeon=Peon($('#p
  $('#pHint').onclick=plHint;
  $$('#v-jugar [data-coach]').forEach(b=>b.onclick=()=>{store.d.coach=b.dataset.coach==='1';store.save();plUI();if(store.d.coach)coach();else{coachTok++;$('#pCoach').hidden=true;plBoard.arrows([])}});
  $('#pCoach').onclick=e=>{const b=e.target.closest('.cand');if(!b||!game.cands)return;const x=game.cands[+b.dataset.i];$$('#pCoach .cand').forEach(z=>z.classList.toggle('on',z===b));plBoard.arrows([[x.m.from,x.m.to,'g']])};
- try{const src=$('#chess-src').textContent+'\n'+$('#engine-src').textContent+'\nonmessage=function(e){var d=e.data;try{if(d.mode=="top"){postMessage({id:d.id,list:ENGINE.top(d.fen)});return}var m=d.fen?ENGINE.think(d.fen,d.level):null;postMessage({id:d.id,move:m?{from:m.from,to:m.to,promotion:m.promotion}:null})}catch(x){postMessage({id:d.id,move:null})}};';
+ try{const src=$('#chess-src').textContent+'\n'+$('#engine-src').textContent+'\nonmessage=function(e){var d=e.data;try{if(d.mode=="top"){postMessage({id:d.id,list:ENGINE.top(d.fen)});return}if(d.mode=="analyze"){postMessage({id:d.id,an:ENGINE.analyze(d.fen)});return}var m=d.fen?ENGINE.think(d.fen,d.level):null;postMessage({id:d.id,move:m?{from:m.from,to:m.to,promotion:m.promotion}:null})}catch(x){postMessage({id:d.id,move:null})}};';
   worker=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));worker.onmessage=e=>{const f=wcb[e.data.id];delete wcb[e.data.id];f&&f(e.data)};worker.onerror=()=>{worker=null}}catch(e){worker=null}
 }
 let WID=0;
@@ -298,7 +309,7 @@ function plNew(hist){game.id++;game.ch=new Chess();if(hist)hist.forEach(m=>game.
  plBoard.orient(game.color);plBoard.arrows([]);plRefresh();
  plPeon.say(hist?'Seguimos desde la apertura que entrenaste. ¡A ver cómo te va en el medio juego!':`Nueva partida contra <b>${LEVELS[game.lvl-1][1]}</b>. Juegas con ${game.color==='w'?'blancas: tú partes':'negras: parto yo'}. Voy a intentar jugar aperturas de la libreta para que las conozcas.`,'happy');plTurn()}
 function plRefresh(){const c=game.ch;plBoard.set(c,lastOf(c));const h=c.history();$('#pMoves').innerHTML=movesHTML(h,h.length-1);$('#pMoves').scrollTop=1e5;
- const o=findOpening(h);$('#pOpening').innerHTML=o?`Apertura: <b>${esc(o.name)}</b> <span class="kick">(${o.eco})</span>`:h.length?'Apertura: fuera de la libreta':'Apertura: aún no se juega nada'}
+ $('#pOpening').innerHTML=openingHTML(h,'Apertura: aún no se juega nada')}
 function plTurn(){const c=game.ch;if(plCheckEnd())return;if(c.turn()===game.color){plBoard.movable(game.color);coach();return}
  plBoard.movable(null);game.busy=true;const id=game.id,t0=Date.now();
  const hist=c.history(),bk=bookMoves(hist),keys=Object.keys(bk),useBook=keys.length&&hist.length<24&&Math.random()<[0,.55,.8,.95,1][game.lvl];
@@ -329,6 +340,60 @@ function plHint(){if(game.busy||game.over||game.ch.turn()!==game.color)return;co
  if(keys.length&&h.length<24){const san=keys.sort((a,b)=>bk[b].length-bk[a].length)[0];const c=new Chess(game.ch.fen());const m=c.move(san);plBoard.arrows([[m.from,m.to,'g']]);plPeon.say(`La jugada de libro más común aquí es <b>${figs(esc(san))}</b> (${esc(bk[san][0].name)}).`,'think');return}
  plPeon.say('Déjame pensar…','think');game.busy=true;const id=game.id;think(game.ch.fen(),4).then(m=>{game.busy=false;if(id!==game.id||!m)return;plBoard.arrows([[m.from,m.to,'g']]);plPeon.say(`Yo jugaría <b>${figs(esc(sanOf(game.ch.fen(),m)||''))}</b>. Antes de hacerla, pregúntate: ¿qué amenaza?`,'think')})}
 enter.jugar=()=>{plUI();if(game.fromTrain){const h=game.fromTrain;game.fromTrain=null;plNew(h)}else if(!game.ch.history().length&&!game.started){game.started=true;plNew()}else{plRefresh();plBoard.movable(game.over||game.busy?null:game.color)}};
+
+/* ---------- LIBRE ---------- */
+const free={ch:new Chess(),tok:0,an:null};
+let fBoard,fPeon;
+function analyzeFen(fen){return new Promise(res=>{const local=()=>setTimeout(()=>res(ENGINE.analyze(fen)),30);if(worker){const id=++WID;wcb[id]=d=>res(d.an||{list:[],reply:null});worker.postMessage({id,fen,mode:'analyze'});setTimeout(()=>{if(wcb[id]){delete wcb[id];local()}},15000)}else local()})}
+function initFree(){fBoard=Board($('#bFree'),{onMove:fMove});fPeon=Peon($('#freePeon'));
+ try{if(store.d.freeHist)store.d.freeHist.forEach(m=>free.ch.move(m))}catch(e){free.ch=new Chess()}
+ $('#fUndo').onclick=()=>{if(free.ch.undo()){fRefresh(true)}};
+ $('#fReset').onclick=()=>{free.ch=new Chess();fRefresh(true)};
+ $('#fFlip').onclick=()=>fBoard.flip();
+ $('#fAsk').onclick=()=>fAnalyze();
+ $('#fAuto').checked=store.d.freeAuto!==false;$('#fAuto').onchange=e=>{store.d.freeAuto=e.target.checked;store.save();if(e.target.checked)fAnalyze()};
+ $('#fMoves').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const n=+b.dataset.i+1,h=free.ch.history();free.ch=new Chess();h.slice(0,n).forEach(m=>free.ch.move(m));fRefresh(true)};
+ $('#fRes').onclick=e=>{const g=e.target.closest('[data-play]');if(g){fMove(JSON.parse(g.dataset.play));return}const c=e.target.closest('.cand');if(c&&c.dataset.arrow){$$('#fRes .cand').forEach(z=>z.classList.toggle('on',z===c));const[a,b,col]=c.dataset.arrow.split(',');fBoard.arrows([[a,b,col]])}}}
+function fRefresh(analyze){const c=free.ch,h=c.history();fBoard.set(c,lastOf(c));fBoard.movable(c.isGameOver()?null:'both');fBoard.arrows([]);
+ $('#fMoves').innerHTML=movesHTML(h,h.length-1);$('#fMoves').scrollTop=1e5;
+ $('#fOpening').innerHTML=openingHTML(h,'Apertura: posición inicial');
+ store.d.freeHist=h;store.save();free.tok++;
+ if(c.isGameOver()){$('#fRes').hidden=true;fPeon.say(c.isCheckmate()?`<b>¡Jaque mate!</b> Ganan las ${c.turn()==='w'?'negras':'blancas'}.`:'<b>Tablas.</b> La partida terminó empatada.','wow');return}
+ const side=c.turn()==='w'?'blancas':'negras';
+ if(analyze&&$('#fAuto').checked)fAnalyze();
+ else{$('#fRes').hidden=true;fPeon.say(`Le toca a las <b>${side}</b>. Mueve tú la pieza que quieras, o aprieta <b>Analizar</b> y te digo las mejores opciones.`,'happy')}}
+function fMove(mv){const c=free.ch;let m;try{m=c.move(mv)}catch(e){fBoard.redraw();return}tick(m.captured);
+ const h=c.history();const bk=bookMoves(h.slice(0,-1));
+ fRefresh(false);
+ const note=bk[m.san]?explain(bk[m.san][0].n[h.length],m,h.length):fmt(describe(m,h.length));
+ fPeon.say(`<b>${figs(esc(m.san))}</b>${bk[m.san]?' <span class="kick">(de libro)</span>':''}: ${note}`,'happy');
+ if($('#fAuto').checked)setTimeout(()=>fAnalyze(true),60)}
+function evalWords(sw){const a=Math.abs(sw),who=sw>0?'blancas':'negras';
+ if(a<40)return 'Posición igualada';if(a<130)return `Las ${who} están un poquito mejor`;if(a<350)return `Las ${who} están mejor`;if(a<900)return `Las ${who} tienen ventaja clara`;return `Las ${who} están ganando`}
+async function fAnalyze(keepSay){const c=free.ch;if(c.isGameOver())return;const box=$('#fRes'),tok=++free.tok,fen=c.fen(),h=c.history(),side=c.turn();
+ box.hidden=false;box.innerHTML='<div class="ch">El Mini Peón está pensando…</div><div class="kick">Calculando las jugadas más comunes y las mejores.</div>';
+ const th=threats(c);if(th.arrow)fBoard.arrows([th.arrow]);
+ const an=await analyzeFen(fen);if(tok!==free.tok||free.ch.fen()!==fen)return;
+ const list=an.list||[];if(!list.length){box.hidden=true;return}
+ const best=list[0],mk=x=>new Chess(fen).move(x);
+ const sw=side==='w'?best.score:-best.score;
+ let evalTxt;if(best.score>=99000){const n=Math.ceil((100001-best.score)/2);evalTxt=`¡Las ${side==='w'?'blancas':'negras'} tienen jaque mate en ${n}!`}
+ else if(best.score<=-99000)evalTxt=`Cuidado: las ${side==='w'?'blancas':'negras'} están perdidas, el rival tiene mate.`;else evalTxt=evalWords(sw)+` <span class="kick">(${sw>0?'+':''}${(sw/100).toFixed(1)})</span>`;
+ const pct=best.score>=99000?(side==='w'?98:2):best.score<=-99000?(side==='w'?2:98):Math.round(50+48*Math.tanh(sw/450));
+ // jugadas comunes (libreta)
+ const bk=bookMoves(h),bkeys=Object.keys(bk).sort((a,b)=>bk[b].length-bk[a].length).slice(0,4);
+ const tot=bkeys.reduce((a,k)=>a+bk[k].length,0);
+ const bookHTML=bkeys.length?`<div class="sec">Las más comunes (teoría de aperturas)</div>`+bkeys.map(san=>{const m=mk(san),o=bk[san][0];const pc=Math.round(100*bk[san].length/tot);
+   return `<div class="cand" data-arrow="${m.from},${m.to},a"><span class="mv">${figs(esc(san))}</span><span class="tag">${pc}% de las líneas</span><span class="why">${explain(o.n[h.length+1],m,h.length+1)} <span class="kick">(${esc(bk[san].slice(0,2).map(x=>x.name).join(' · '))})</span></span><button class="btn sm go" data-play='${JSON.stringify({from:m.from,to:m.to,promotion:m.promotion})}'><span>Jugar ${figs(esc(san))}</span></button></div>`}).join(''):'';
+ const engs=list.slice(0,3).filter((x,i)=>i===0||best.score-x.score<200);
+ const engHTML=`<div class="sec">Las mejores según el motor</div>`+engs.map((x,i)=>{const m=mk(x);const diff=best.score-x.score;
+   return `<div class="cand" data-arrow="${m.from},${m.to},${i===0?'g':'a'}"><span class="mv">${figs(esc(m.san))}</span><span class="tag ${i===0?'best':''}">${i===0?'La mejor':diff<40?'Casi igual de buena':'También buena'}</span><span class="why">${reasons(c,m)}${i===0&&an.reply?` Lo más probable es que el rival responda <b>${figs(esc(an.reply.san))}</b>.`:''}</span><button class="btn sm go" data-play='${JSON.stringify({from:m.from,to:m.to,promotion:m.promotion})}'><span>Jugar ${figs(esc(m.san))}</span></button></div>`}).join('');
+ box.innerHTML=`<div class="ch">Análisis del Mini Peón <span>· juegan ${side==='w'?'blancas':'negras'}</span></div>
+  <div class="evaltxt">${evalTxt}</div><div class="evalbar" title="Blancas a la izquierda"><i style="width:${pct}%"></i></div>
+  <div class="threat ${th.calm?'calm':''}">${th.html}</div>${bookHTML}${engHTML}`;
+ const arrows=[...engs.map((x,i)=>[x.from,x.to,i===0?'g':'a'])];if(th.arrow)arrows.push(th.arrow);fBoard.arrows(arrows);
+ if(!keepSay){const bm=mk(best);fPeon.say(`Juegan las <b>${side==='w'?'blancas':'negras'}</b>. ${bkeys.length?`Lo más jugado aquí es <b>${figs(esc(bkeys[0]))}</b>. `:''}La mejor según el motor es <b>${figs(esc(bm.san))}</b> (flecha verde).`,'think')}}
+enter.libre=()=>{fRefresh(false);if($('#fAuto').checked)fAnalyze()};
 
 /* ---------- TRAMPAS ---------- */
 const trap={t:null,i:0,miss:0,done:false,ch:null};
@@ -388,11 +453,12 @@ function ctxNow(){const pgn=c=>{const h=c.history();return h.length?h.map((s,k)=
  if(current==='estudio'&&study.o){const o=study.o,c=playLine(o.mv,study.i);return {label:`Estudiando: ${o.name}`,text:pos(c,`Vista: estudio de apertura.\nApertura: ${o.name} (${o.fam}, ECO ${o.eco}). Línea completa del libro: ${o.moves}\nEl alumno está mirando la posición después de ${study.i} medias jugadas.\nIdea de la apertura: ${o.idea}\nCómo contrarrestarla: ${o.counter}`)}}
  if(current==='entrenar'&&train.o){return {label:`Entrenando: ${train.o.name}`,text:pos(train.ch,`Vista: entrenamiento. El alumno juega con ${train.side==='w'?'blancas':'negras'} la apertura ${train.o.name}. Línea del libro: ${train.o.moves}`)}}
  if(current==='jugar'){const o=findOpening(game.ch.history());return {label:'Tu partida contra la máquina',text:pos(game.ch,`Vista: partida de práctica. El alumno juega con ${game.color==='w'?'blancas':'negras'} contra el motor nivel ${LEVELS[game.lvl-1][1]}. ${o?'Apertura detectada: '+o.name+'.':'Fuera de la libreta de aperturas.'}${game.over?' La partida terminó'+(game.ch.isCheckmate()?(game.ch.turn()===game.color?': el alumno recibió jaque mate.':': el alumno dio jaque mate.'):' en tablas.'):''}`)}}
+ if(current==='libre'){const o=openingLabel(free.ch.history());return {label:'Modo libre',text:pos(free.ch,`Vista: modo libre. El alumno mueve las piezas de ambos colores para armar situaciones y entrenar.${o?' Apertura detectada: '+o.name+'.':''}`)}}
  if(current==='trampas'&&trap.t){return {label:`Trampa: ${trap.t.name}`,text:pos(trap.ch,`Vista: puzzle de trampa "${trap.t.name}". El alumno juega con ${trap.t.side==='w'?'blancas':'negras'}. Línea completa de la trampa: ${trap.t.moves}. Lección: ${trap.t.lesson}`)}}
  if(current==='quiz'&&quiz.o){return {label:'Quiz de aperturas',text:`Vista: quiz. Apertura de la pregunta: ${quiz.o.name}${quiz.answered?'':' (no reveles el nombre si el alumno aún no responde; da pistas)'}. Línea: ${quiz.answered?quiz.o.moves:'(oculta)'}`}}
  return {label:'Conversación general',text:'Vista: inicio de la app. El alumno puede preguntar cualquier cosa de aperturas o ajedrez. La libreta tiene estas aperturas: '+OPENINGS.map(o=>o.name).join('; ')}}
-const QUICK={study:['¿Por qué esta jugada es buena?','¿Qué plan sigo después?','¿Cómo me pueden castigar si me equivoco?','Explícamelo más simple'],play:['Analiza mi partida','¿Qué amenaza mi rival?','¿Qué plan sigo ahora?','¿Dónde me equivoqué?'],train:['¿Por qué esta jugada?','¿Qué pasa si el rival juega otra cosa?','Dame un truco para recordarla'],trap:['¿Por qué funciona esta trampa?','¿Cómo evito caer en ella?'],home:['¿Qué apertura me recomiendas?','¿Cómo subo de 300 a 600?','Explícame el enroque','¿Qué es un gambito?']};
-function openDrawer(kind){const k={estudio:'study',jugar:'play',entrenar:'train',trampas:'trap'}[current]||kind||'home';$('#drawer').classList.add('open');$('#drawer').setAttribute('aria-hidden','false');$('#dCtx').textContent='Contexto: '+ctxNow().label;
+const QUICK={free:['¿Cuál es la mejor jugada y por qué?','¿Qué plan tiene cada bando?','¿Qué es lo más común aquí?','¿Qué error típico se comete aquí?'],study:['¿Por qué esta jugada es buena?','¿Qué plan sigo después?','¿Cómo me pueden castigar si me equivoco?','Explícamelo más simple'],play:['Analiza mi partida','¿Qué amenaza mi rival?','¿Qué plan sigo ahora?','¿Dónde me equivoqué?'],train:['¿Por qué esta jugada?','¿Qué pasa si el rival juega otra cosa?','Dame un truco para recordarla'],trap:['¿Por qué funciona esta trampa?','¿Cómo evito caer en ella?'],home:['¿Qué apertura me recomiendas?','¿Cómo subo de 300 a 600?','Explícame el enroque','¿Qué es un gambito?']};
+function openDrawer(kind){const k={estudio:'study',jugar:'play',entrenar:'train',trampas:'trap',libre:'free'}[current]||kind||'home';$('#drawer').classList.add('open');$('#drawer').setAttribute('aria-hidden','false');$('#dCtx').textContent='Contexto: '+ctxNow().label;
  $('#dQuick').innerHTML=(QUICK[k]||QUICK.home).map(q=>`<button>${esc(q)}</button>`).join('');if(!chat.length)addMsg('bot','¡Hola, Luna! Pregúntame lo que quieras de esta posición o de cualquier apertura. Yo veo el tablero que tienes abierto.');setTimeout(()=>$('#dIn').focus(),100)}
 function addMsg(who,text){const d=document.createElement('div');d.className='msg '+who;d.innerHTML=fmt(text);$('#chat').appendChild(d);$('#chat').scrollTop=1e6;return d}
 async function ask(q){if(!sample||aiBusy||!q.trim())return;aiBusy=true;addMsg('me',q);const ctx=ctxNow();chat.push({role:'user',content:`${SYS}\n\n[CONTEXTO ACTUAL DE LA APP]\n${ctx.text}\n\n[PREGUNTA DEL ALUMNO]\n${q}`});
@@ -417,6 +483,6 @@ const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').ma
 if(onPages&&!standalone&&/iphone|ipad|ipod/i.test(navigator.userAgent))$('#iosHint').hidden=false;
 
 /* ---------- boot ---------- */
-initHome();initLib();initStudy();initTrain();initPlay();initTraps();initQuiz();
+initHome();initLib();initStudy();initTrain();initPlay();initFree();initTraps();initQuiz();
 route();
 }

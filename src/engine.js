@@ -29,5 +29,12 @@ function evaluate(fen){var ch=new Chess(fen);deadline=Date.now()+800;stop=false;
 function top(fen){var ch=new Chess(fen);deadline=Date.now()+2600;stop=false;var ms=order(ch.moves({verbose:true})),out=[];
  for(var i=0;i<ms.length;i++){var m=ms[i];ch.move(m);var s=ch.isCheckmate()?100000:ch.isDraw()?0:-ab(ch,1,-1e9,1e9,1,4);ch.undo();if(stop&&out.length>2)break;out.push({from:m.from,to:m.to,promotion:m.promotion,san:m.san,score:s})}
  out.sort(function(a,b){return b.score-a.score});return out}
-return {think:think,evaluate:evaluate,top:top};
+function analyze(fen){var list=top(fen);if(!list.length)return {list:list,reply:null};
+ var ch=new Chess(fen);deadline=Date.now()+3200;stop=false;var n=Math.min(6,list.length),res=[];
+ for(var i=0;i<n;i++){var c=list[i];ch.move({from:c.from,to:c.to,promotion:c.promotion});var s=ch.isCheckmate()?100000:ch.isDraw()?0:-ab(ch,2,-1e9,1e9,1,5);ch.undo();if(stop)break;res.push(s)}
+ if(res.length===n){for(var j=0;j<n;j++)list[j].score=res[j];list=list.slice(0,n).sort(function(a,b){return b.score-a.score}).concat(list.slice(n))}
+ var reply=null,b=list[0];ch.move({from:b.from,to:b.to,promotion:b.promotion});
+ if(!ch.isGameOver()){var r=top(ch.fen());if(r.length)reply={san:r[0].san,from:r[0].from,to:r[0].to}}
+ return {list:list,reply:reply}}
+return {think:think,evaluate:evaluate,top:top,analyze:analyze};
 })();
