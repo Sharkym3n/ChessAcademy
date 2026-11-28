@@ -9,6 +9,8 @@ App web para aprender aperturas de ajedrez con un mini peón profe:
 - **Quiz**: adivina la apertura o encuentra la jugada del libro.
 
 ## Uso
+**En el celular:** https://sharkym3n.github.io/ChessAcademy/ → en Android toca *Instalar*, en iPhone *Compartir → Agregar a inicio*. Funciona sin señal.
+
 Abre `index.html` en el navegador. Es un solo archivo, funciona sin servidor.
 (El chat con IA del Mini Peón solo funciona dentro de Claude.)
 
@@ -19,6 +21,7 @@ El código fuente está en `src/`. Para regenerar `index.html`:
 npm install chess.js@1.0.0
 python3 build.py
 ```
+Al publicar cambios, sube la versión en `web/sw.js` (`VERSION`) para que los teléfonos descarguen la nueva.
 
 ## Créditos
 - Piezas: diseño de Luna.

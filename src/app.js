@@ -20,7 +20,7 @@ store.load();
 
 /* ---------- sound ---------- */
 let actx=null;
-function tick(cap){if(store.d.mute)return;try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain(),f=actx.createBiquadFilter();o.type='square';o.frequency.setValueAtTime(cap?170:240,t);o.frequency.exponentialRampToValueAtTime(cap?90:120,t+.06);f.type='lowpass';f.frequency.value=900;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(cap?.22:.14,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+.09);o.connect(f).connect(g).connect(actx.destination);o.start(t);o.stop(t+.1)}catch(e){}}
+function tick(cap){try{navigator.vibrate&&navigator.vibrate(cap?16:8)}catch(e){}if(store.d.mute)return;try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain(),f=actx.createBiquadFilter();o.type='square';o.frequency.setValueAtTime(cap?170:240,t);o.frequency.exponentialRampToValueAtTime(cap?90:120,t+.06);f.type='lowpass';f.frequency.value=900;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(cap?.22:.14,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+.09);o.connect(f).connect(g).connect(actx.destination);o.start(t);o.stop(t+.1)}catch(e){}}
 const muteIcon=()=>{$('#mute').innerHTML=store.d.mute?'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6"/></svg>':'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4zM17 8a5 5 0 0 1 0 8M19.5 5a9 9 0 0 1 0 14"/></svg>'};
 const applyBd=()=>document.body.classList.toggle('bd-purple',store.d.board==='purple');applyBd();
 $('#bdTheme').onclick=()=>{store.d.board=store.d.board==='purple'?'wood':'purple';store.save();applyBd();toast(store.d.board==='purple'?'Tablero morado':'Tablero de madera')};
@@ -121,7 +121,7 @@ const VIEWS=['inicio','biblioteca','estudio','entrenar','jugar','trampas','quiz'
 let current='inicio';
 function route(){let v=(location.hash||'#inicio').slice(1);if(!VIEWS.includes(v))v='inicio';current=v;
  $$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
- $$('#nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+(v==='estudio'?'biblioteca':v)));
+ $$('#nav a,#tabbar a').forEach(a=>a.classList.toggle('on',a.hash==='#'+(v==='estudio'?'biblioteca':v)));
  (enter[v]||(()=>{}))();window.scrollTo({top:0})}
 const enter={};
 window.addEventListener('hashchange',route);
@@ -293,7 +293,7 @@ async function coach(){const box=$('#pCoach');if(!store.d.coach||game.over||game
  game.cands=cands;
  box.innerHTML=head+`<div class="kick">Tus opciones (verde = la que más te recomiendo):</div>`+cands.map((x,i)=>`<button class="cand" data-i="${i}"><span class="mv">${figs(esc(x.m.san))}</span><span class="tag ${x.best?'best':''}">${x.best&&x.tag==='De libro'?'De libro · la más jugada':x.tag}</span><span class="why">${x.why}</span></button>`).join('');
  plBoard.arrows([...cands.map((x,i)=>[x.m.from,x.m.to,i===0?'g':'a']),...(th.arrow?[th.arrow]:[])])}
-function plUI(){$$('#v-jugar [data-coach]').forEach(c=>c.classList.toggle('on',+c.dataset.coach===(store.d.coach?1:0)));$$('#pLvl .chip').forEach(c=>c.classList.toggle('on',+c.dataset.l===game.lvl));$$('#v-jugar [data-col]').forEach(c=>c.classList.toggle('on',c.dataset.col===game.colPick))}
+function plUI(){const col={w:'blancas',b:'negras',r:'color al azar'}[game.colPick];$('#pSum').textContent=`· ${LEVELS[game.lvl-1][1]} · ${store.d.coach?'con pistas':'sin pistas'} · ${col}`;$$('#v-jugar [data-coach]').forEach(c=>c.classList.toggle('on',+c.dataset.coach===(store.d.coach?1:0)));$$('#pLvl .chip').forEach(c=>c.classList.toggle('on',+c.dataset.l===game.lvl));$$('#v-jugar [data-col]').forEach(c=>c.classList.toggle('on',c.dataset.col===game.colPick))}
 function plNew(hist){game.id++;game.ch=new Chess();if(hist)hist.forEach(m=>game.ch.move(m));game.color=hist?game.color:(game.colPick==='r'?rnd(['w','b']):game.colPick);game.over=false;game.busy=false;
  plBoard.orient(game.color);plBoard.arrows([]);plRefresh();
  plPeon.say(hist?'Seguimos desde la apertura que entrenaste. ¡A ver cómo te va en el medio juego!':`Nueva partida contra <b>${LEVELS[game.lvl-1][1]}</b>. Juegas con ${game.color==='w'?'blancas: tú partes':'negras: parto yo'}. Voy a intentar jugar aperturas de la libreta para que las conozcas.`,'happy');plTurn()}
@@ -405,6 +405,16 @@ $('#dQuick').onclick=e=>{const b=e.target.closest('button');if(b)ask(b.textConte
 $('#dClose').onclick=()=>{$('#drawer').classList.remove('open');$('#drawer').setAttribute('aria-hidden','true');aiCtl&&aiCtl.abort()};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(b)openDrawer(b.dataset.ask)});
 (async()=>{for(let i=0;i<20&&!(window.claude&&window.claude.use);i++)await new Promise(r=>setTimeout(r,250));try{if(window.claude&&window.claude.use)sample=await window.claude.use('sample')}catch(e){sample=null}document.body.classList.toggle('has-ai',!!sample)})();
+
+/* ---------- app instalable / offline ---------- */
+try{if(matchMedia('(min-width:901px)').matches)$('#pSettings').open=true}catch(e){}
+const onPages=/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
+if(onPages&&'serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+let installEvt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('#installBtn').hidden=false});
+$('#installBtn').onclick=async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;$('#installBtn').hidden=true};
+const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone;
+if(onPages&&!standalone&&/iphone|ipad|ipod/i.test(navigator.userAgent))$('#iosHint').hidden=false;
 
 /* ---------- boot ---------- */
 initHome();initLib();initStudy();initTrain();initPlay();initTraps();initQuiz();
