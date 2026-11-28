@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Academia del Mini Peón</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cálido y juguetón, como un profe de club que te tutea; serio en el tablero.
+   IDEA: la mesa de un club de ajedrez antiguo: paño verde, tablero de madera, libreta de aperturas.
+   PICTURE: el tablero de madera grande y vivo en cada vista, con el Mini Peón (birrete) narrando al lado.
+   COLOUR and TYPE: paño verde dominante, marfil de soporte, latón de acento; Playfair Display para títulos, Nunito Sans para texto.
+   LAYOUT: banda de paño a todo ancho con tablero + panel; catálogo en tarjetas tipo fichas; se apila bajo 900px. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3efe3,#0d1611);--card:light-dark(#fffcf3,#15231b);--card2:light-dark(#f7f2e4,#1b2d23);
+--ink:light-dark(#17251d,#ece5d2);--muted:light-dark(#56655b,#a3ad9f);--line:light-dark(#ddd4bd,#273a2f);
+--felt:light-dark(#1c4634,#11301f);--felt2:light-dark(#163a2b,#0b2216);--onfelt:#f2ead5;--onfelt2:#c9d3c2;
+--brass:light-dark(#8f6510,#e2b64b);--brassbg:#d9a93a;--ok:light-dark(#1f7a4a,#5fcf8e);--bad:light-dark(#b23a2a,#ff8a73);
+--sqL:#ecd4a6;--sqD:#a9724b;--shadow:0 10px 30px rgba(0,0,0,.18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Playfair Display",Georgia,serif;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);font-weight:900}h2{font-size:clamp(26px,3vw,34px);font-weight:800}h3{font-size:20px;font-weight:800}
+p{margin:0}button,input,select{font:inherit;color:inherit}
+a{color:inherit}
+.band{padding:clamp(24px,4vw,56px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.fig{font-size:1.18em;line-height:1;font-family:"DejaVu Sans","Segoe UI Symbol","Noto Sans Symbols 2","Arial Unicode MS",sans-serif;font-weight:400}
+.scroll{overflow-x:auto}
+/* top */
+.top{position:sticky;top:0;z-index:20;background:var(--felt2);color:var(--onfelt);border-bottom:1px solid rgba(255,255,255,.08)}
+.top .wrap{display:flex;align-items:center;gap:14px;padding:8px max(4vw,16px)}
+.brand{display:flex;align-items:center;gap:8px;text-decoration:none;flex:none}
+.brand svg{width:34px;height:40px}.brand b{font-family:"Playfair Display",serif;font-size:19px;font-weight:800;white-space:nowrap}
+nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1}
+nav a{flex:none;text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:700;font-size:15px;color:var(--onfelt2);min-height:44px;display:flex;align-items:center}
+nav a:hover{color:var(--onfelt);background:rgba(255,255,255,.07)}
+nav a.on{background:var(--brassbg);color:#1b1407}
+.iconbtn{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:transparent;color:var(--onfelt);cursor:pointer;display:grid;place-items:center}
+@media(max-width:700px){.brand b{display:none}}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:800;cursor:pointer;text-decoration:none;transition:transform .12s}
+.btn:hover{transform:translateY(-1px)}.btn:active{transform:none}
+.btn.gold{background:var(--brassbg);border-color:#b78a22;color:#1b1407}
+.btn.felt{background:var(--felt);border-color:var(--felt);color:var(--onfelt)}
+.btn.ghost{background:transparent;border-color:rgba(255,255,255,.28);color:var(--onfelt)}
+.btn.sm{min-height:38px;padding:6px 12px;font-size:14px;border-radius:10px}
+:focus-visible{outline:3px solid var(--brassbg);outline-offset:2px}
+.chip{flex:none;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:700;font-size:14px}
+.chip.on{background:var(--felt);color:var(--onfelt);border-color:var(--felt)}
+.view{display:none}.view.on{display:block}
+/* felt stage */
+.stage{background:radial-gradient(120% 90% at 30% 20%,var(--felt) 0%,var(--felt2) 100%);color:var(--onfelt)}
+.stage .grid{display:grid;grid-template-columns:minmax(0,600px) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start;max-width:1240px;margin:0 auto}
+@media(max-width:900px){.stage .grid{grid-template-columns:minmax(0,1fr)}}
+.boardbox{width:min(100%,600px,calc(100vh - 150px));min-width:min(100%,280px);margin:0 auto}
+.panel{background:var(--card);color:var(--ink);border-radius:18px;padding:18px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:14px}
+.panel .kick{font-size:14px;color:var(--muted);font-weight:700}
+.badges{display:flex;flex-wrap:wrap;gap:6px}
+.badge{font-size:13px;font-weight:800;padding:3px 10px;border-radius:999px;background:var(--card2);border:1px solid var(--line);white-space:nowrap}
+.badge.w{background:#fffdf6;color:#17251d;border-color:#d8cfb8}.badge.b{background:#1d1d1b;color:#f3ecd8;border-color:#1d1d1b}
+/* board */
+.board{position:relative;width:100%;aspect-ratio:1;border-radius:8px;box-shadow:0 0 0 10px #4a2d17,0 0 0 12px #2c190b,0 18px 40px rgba(0,0,0,.45);user-select:none;-webkit-user-select:none;touch-action:none;background:var(--sqD)}
+.sqs{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border-radius:6px;overflow:hidden}
+.sq{position:relative}
+.sq.l{background:var(--sqL) linear-gradient(115deg,rgba(255,255,255,.12),rgba(140,90,40,.07) 40%,rgba(255,255,255,.06) 70%,rgba(120,70,30,.08))}
+.sq.d{background:var(--sqD) linear-gradient(115deg,rgba(255,220,170,.10),rgba(60,30,10,.12) 45%,rgba(255,220,170,.06) 75%,rgba(60,30,10,.12))}
+.sq.last::after{content:"";position:absolute;inset:0;background:rgba(214,170,40,.42)}
+.sq.sel::after{content:"";position:absolute;inset:0;background:rgba(40,140,90,.5)}
+.sq.chk{background-image:radial-gradient(circle,rgba(230,40,20,.95) 0%,rgba(230,40,20,.55) 40%,transparent 72%)}
+.sq.dot::before{content:"";position:absolute;inset:36%;border-radius:50%;background:rgba(20,70,45,.45);z-index:1}
+.sq.cap::before{content:"";position:absolute;inset:4%;border-radius:50%;border:5px solid rgba(20,70,45,.45);z-index:1}
+.sq.good::after{content:"";position:absolute;inset:0;background:rgba(40,170,90,.5)}
+.sq.bad::after{content:"";position:absolute;inset:0;background:rgba(220,60,40,.5)}
+.sq.hint::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 4px rgba(217,169,58,.95)}
+.sq[data-f] .cf,.sq[data-r] .cr{position:absolute;font-size:clamp(9px,1.4vw,12px);font-weight:800;pointer-events:none;z-index:2}
+.sq .cf{right:4px;bottom:1px}.sq .cr{left:4px;top:1px}
+.sq.l .cf,.sq.l .cr{color:var(--sqD)}.sq.d .cf,.sq.d .cr{color:var(--sqL)}
+.pcs{position:absolute;inset:0;pointer-events:none}
+.pc{position:absolute;left:0;top:0;width:12.5%;height:12.5%;background-size:100%;background-position:center;background-repeat:no-repeat;transition:transform .22s cubic-bezier(.3,.7,.3,1),opacity .2s;filter:drop-shadow(0 1px 1px rgba(0,0,0,.18));will-change:transform}
+.pc.drag{transition:none;z-index:5;filter:drop-shadow(0 10px 8px rgba(0,0,0,.35));background-size:112%}
+.pc.gone{opacity:0}
+.arw{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+.promo{position:absolute;inset:0;background:rgba(10,20,15,.6);display:grid;place-items:center;z-index:6;border-radius:6px}
+.promo[hidden]{display:none}
+.promo div{display:flex;gap:8px;background:var(--card);padding:10px;border-radius:14px}
+.promo button{width:64px;height:64px;border-radius:10px;border:1px solid var(--line);background:var(--sqL) center/80% no-repeat;cursor:pointer}
+/* controls */
+.ctrls{display:flex;gap:8px;justify-content:center;margin-top:22px;flex-wrap:wrap}
+.cbtn{width:48px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:var(--onfelt);cursor:pointer;display:grid;place-items:center}
+.cbtn:hover{background:rgba(255,255,255,.16)}.cbtn svg{width:20px;height:20px}
+.cbtn.on{background:var(--brassbg);color:#1b1407}
+/* peon */
+.peon{display:flex;gap:12px;align-items:flex-end}
+.peon-svg{width:74px;height:86px;flex:none;overflow:visible}
+.peon.big .peon-svg{width:120px;height:140px}
+.peon .bubble{position:relative;flex:1;background:var(--card2);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:16px;min-height:60px}
+.peon .bubble b{color:var(--brass)}
+.stage .peon .bubble{background:#fffaf0;color:#17251d;border-color:#e6dcc3}
+.stage .peon .bubble b{color:#8f6510}
+.hop{animation:hop .45s ease}
+@keyframes hop{0%{transform:translateY(0)}35%{transform:translateY(-10px)}70%{transform:translateY(2px)}100%{transform:none}}
+.peon-svg .eyes{transform-origin:60px 55px;animation:blink 5s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+.peon-svg .m{display:none}.mood-happy .m.happy,.mood-wow .m.wow,.mood-think .m.think,.mood-oops .m.oops{display:inline}
+.peon-svg .brow{display:none}.mood-oops .brow.sad,.mood-think .brow.up{display:inline}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* moves list */
+.moves{display:grid;grid-template-columns:2.6em 1fr 1fr;gap:2px 4px;max-height:190px;overflow:auto;font-size:15px;background:var(--card2);border-radius:12px;padding:8px;border:1px solid var(--line)}
+.moves .n{color:var(--muted);text-align:right;padding:3px 6px 3px 0}
+.moves button{border:0;background:transparent;text-align:left;padding:3px 8px;border-radius:6px;cursor:pointer;font-weight:700}
+.moves button.cur{background:var(--brassbg);color:#1b1407}
+.moves button.future{opacity:.45}
+.moves .empty{grid-column:1/-1;color:var(--muted);padding:4px}
+/* tabs */
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{min-height:38px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;font-weight:800;font-size:14px;cursor:pointer}
+.tabs button.on{background:var(--felt);color:var(--onfelt);border-color:var(--felt)}
+.tabbody{font-size:16px}.tabbody ul{margin:0;padding-left:20px}.tabbody li{margin:4px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sp{flex:1}
+/* home */
+.hero .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,480px);gap:clamp(20px,4vw,56px);align-items:center;max-width:1240px;margin:0 auto}
+@media(max-width:900px){.hero .grid{grid-template-columns:minmax(0,1fr)}}
+.hero p.lead{font-size:18px;color:var(--onfelt2);max-width:56ch;margin:14px 0 22px}
+.hero .cap{margin-top:24px;font-size:15px;color:var(--onfelt2);text-align:center;min-height:3em}
+.hero .cap b{color:var(--onfelt)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:26px;max-width:520px}
+.stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px 14px}
+.stat b{display:block;font-family:"Playfair Display",serif;font-size:28px;line-height:1.1}
+.stat span{font-size:13px;color:var(--onfelt2)}
+.route{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-top:20px}
+.rcard{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.rcard .pi{width:44px;height:44px;border-radius:12px;background:var(--felt) center/76% no-repeat}
+.rcard p{color:var(--muted);font-size:15px}
+.rcard .row{margin-top:auto}
+.laws{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px 28px;margin-top:20px;padding:0;list-style:none;counter-reset:l}
+.laws li{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.laws li::before{counter-increment:l;content:counter(l);width:40px;height:40px;border-radius:50%;background:var(--felt);color:var(--onfelt);display:grid;place-items:center;font-family:"Playfair Display",serif;font-weight:800;font-size:18px}
+.laws b{display:block}.laws span{color:var(--muted);font-size:15px}
+.sub{color:var(--muted);margin-top:8px;max-width:70ch}
+/* library */
+.filters{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+.search{width:100%;max-width:520px;min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:10px 16px;font-size:16px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.catsec{margin-top:30px}
+.catsec h3{font-size:24px;display:flex;align-items:baseline;gap:10px}.catsec h3 small{font:700 14px "Nunito Sans",sans-serif;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:12px;margin-top:12px}
+.ocard{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:8px;transition:transform .12s,border-color .12s;position:relative}
+.ocard:hover{transform:translateY(-2px);border-color:var(--brass)}
+.ocard .fam{font-size:13px;color:var(--muted);font-weight:800}
+.ocard .nm{font-family:"Playfair Display",serif;font-size:19px;font-weight:800;line-height:1.15}
+.ocard .ln{font-size:14px;color:var(--muted)}
+.ocard .ft{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:auto}
+.lvl{display:inline-flex;gap:2px}.lvl i{width:9px;height:9px;border-radius:50%;background:var(--line)}.lvl i.f{background:var(--brass)}
+.done{position:absolute;top:12px;right:12px;font-size:12px;font-weight:800;color:var(--ok)}
+.empty-state{padding:30px;text-align:center;color:var(--muted)}
+/* trap cards */
+.tcard .nm{font-size:18px}
+/* quiz */
+.opts{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.opt{text-align:left;min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);font-weight:800;cursor:pointer}
+.opt.right{background:color-mix(in srgb,var(--ok) 22%,var(--card));border-color:var(--ok)}
+.opt.wrong{background:color-mix(in srgb,var(--bad) 18%,var(--card));border-color:var(--bad)}
+.score{display:flex;gap:16px}.score div{font-size:13px;color:var(--muted)}.score b{display:block;font-size:24px;color:var(--ink);font-family:"Playfair Display",serif}
+select.sel{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card2);padding:8px 12px;width:100%}
+.result{padding:12px 14px;border-radius:12px;background:var(--card2);border:1px solid var(--line);font-weight:700}
+.stars{color:var(--brass);font-size:22px;letter-spacing:2px}
+.opening-now{font-weight:800;font-size:15px;padding:8px 12px;border-radius:10px;background:var(--card2);border:1px dashed var(--line)}
+/* ai drawer */
+.ai{display:none}
+.has-ai .ai{display:inline-flex}
+#drawer{position:fixed;z-index:40;right:16px;bottom:16px;width:min(420px,calc(100vw - 32px));height:min(640px,calc(100vh - 100px));background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;transform:translateY(20px);opacity:0;pointer-events:none;transition:.2s}
+#drawer.open{transform:none;opacity:1;pointer-events:auto}
+#drawer header{background:var(--felt);color:var(--onfelt);padding:10px 14px;display:flex;align-items:center;gap:10px}
+#drawer header svg{width:40px;height:46px}
+#drawer header b{font-family:"Playfair Display",serif;font-size:19px;flex:1}
+#drawer header button{background:transparent;border:0;color:var(--onfelt);width:44px;height:44px;cursor:pointer;font-size:22px}
+#chat{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:90%;padding:10px 13px;border-radius:14px;font-size:15px;white-space:pre-wrap}
+.msg.me{align-self:flex-end;background:var(--felt);color:var(--onfelt);border-bottom-right-radius:4px}
+.msg.bot{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-bottom-left-radius:4px}
+.quick{display:flex;gap:6px;overflow-x:auto;padding:0 14px 8px}
+.quick button{flex:none;min-height:36px;border-radius:999px;border:1px solid var(--line);background:var(--card2);padding:4px 12px;font-size:13px;font-weight:700;cursor:pointer}
+#chatform{display:flex;gap:8px;padding:10px 14px 14px;border-top:1px solid var(--line)}
+#chatform input{flex:1;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card2);padding:8px 12px;font-size:16px}
+.ctx{font-size:12px;color:var(--muted);padding:6px 14px 0}
+footer{padding:28px max(4vw,16px);color:var(--muted);font-size:13px;text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--felt2);color:var(--onfelt);padding:10px 18px;border-radius:999px;font-weight:700;z-index:50;box-shadow:var(--shadow);opacity:0;transition:.2s;pointer-events:none}
+.toast.on{opacity:1}
+
+/* tema morado */
+body.bd-purple{--sqL:#f0f1f0;--sqD:#8476ba}
+body.bd-purple .sq.l,body.bd-purple .sq.d{background-image:none}
+body.bd-purple .board{box-shadow:0 0 0 6px #3e3566,0 18px 40px rgba(0,0,0,.45)}
+body.bd-purple .sq.last::after{background:rgba(255,236,90,.5)}
+body.bd-purple .sq.sel::after{background:rgba(255,236,90,.6)}
+body.bd-purple .promo button{background-color:#f0f1f0}
+/* coach */
+.coach{display:flex;flex-direction:column;gap:8px;border:2px solid var(--brass);border-radius:14px;padding:12px;background:color-mix(in srgb,var(--brassbg) 9%,var(--card))}
+.coach[hidden]{display:none}
+.coach .ch{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px}
+.coach .ch span{font-size:13px;color:var(--muted);font-weight:700}
+.threat{padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--bad) 14%,var(--card));border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);font-size:15px}
+.threat.calm{background:var(--card2);border-color:var(--line)}
+.cand{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:start;text-align:left;padding:9px 11px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:15px}
+.cand:hover,.cand.on{border-color:var(--brass)}
+.cand .mv{font-weight:800;font-size:17px;white-space:nowrap}
+.cand .tag{font-size:12px;font-weight:800;padding:1px 8px;border-radius:999px;background:var(--card2);border:1px solid var(--line);justify-self:start}
+.cand .tag.best{background:#2bb673;color:#06301b;border-color:#2bb673}
+.cand .why{grid-column:1/-1;color:var(--ink)}
+.verdict{font-size:15px;font-weight:700}
+@media(max-width:600px){.panel{padding:14px}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.stat b{font-size:22px}.boardbox{width:100%}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+ <a class="brand" href="#inicio"><span id="logo"></span><b>Academia del Mini Peón</b></a>
+ <nav id="nav">
+  <a href="#inicio">Inicio</a><a href="#biblioteca">Biblioteca</a><a href="#entrenar">Entrenar</a><a href="#jugar">Jugar</a><a href="#trampas">Trampas</a><a href="#quiz">Quiz</a>
+ </nav>
+ <button class="iconbtn" id="bdTheme" title="Cambiar tablero" aria-label="Cambiar colores del tablero"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></button>
+ <button class="iconbtn" id="mute" title="Sonido" aria-label="Activar o silenciar sonido"></button>
+</div></header>
+
+<main>
+<!-- INICIO -->
+<section class="view" id="v-inicio">
+ <div class="stage hero band"><div class="grid">
+  <div>
+   <div class="peon big" id="heroPeon"></div>
+   <h1 style="margin-top:14px">Aprende aperturas con tu propio profe de bolsillo</h1>
+   <p class="lead">¡Hola, Luna! Soy el Mini Peón. Tengo una libreta con <b id="nOpen">89</b> aperturas y variantes clásicas, <b id="nTrap">16</b> trampas famosas y un motor para jugar contigo. Te explico cada jugada: por qué es buena y cómo contrarrestarla.</p>
+   <div class="row"><a class="btn gold" href="#biblioteca">Abrir la biblioteca</a><a class="btn ghost" href="#jugar">Jugar contra mí</a><button class="btn ghost ai" data-ask="home">Pregúntame algo</button></div>
+   <div class="stats"><div class="stat"><b id="stStudied">0</b><span>aperturas estudiadas</span></div><div class="stat"><b id="stTrained">0</b><span>entrenadas</span></div><div class="stat"><b id="stTraps">0</b><span>trampas resueltas</span></div></div>
+  </div>
+  <div><div class="boardbox"><div id="bHome"></div></div><p class="cap" id="homeCap"></p></div>
+ </div></div>
+ <div class="band"><div class="wrap">
+  <h2>Tu ruta para salir de los 300</h2>
+  <p class="sub">No necesitas saberte 89 aperturas. Necesitas un repertorio chico que entiendas bien. Este es el que te recomiendo, en orden.</p>
+  <div class="route" id="route"></div>
+ </div></div>
+ <div class="band" style="padding-top:0"><div class="wrap">
+  <h2>Los 10 mandamientos del Mini Peón</h2>
+  <p class="sub">Si en una partida no recuerdas la teoría, sigue estas reglas y vas a jugar una buena apertura igual.</p>
+  <ol class="laws" id="laws"></ol>
+ </div></div>
+</section>
+
+<!-- BIBLIOTECA -->
+<section class="view" id="v-biblioteca">
+ <div class="band"><div class="wrap">
+  <h1>La biblioteca de aperturas</h1>
+  <p class="sub">Toca cualquier apertura para verla jugada por jugada, con la explicación del Mini Peón, su plan y cómo contrarrestarla.</p>
+  <div class="filters">
+   <input class="search" id="q" type="search" placeholder="Buscar: Italiana, Siciliana, Londres, gambito…" autocomplete="off">
+   <div class="chips" id="fCat"></div>
+   <div class="chips" id="fMore"></div>
+  </div>
+  <div id="lib"></div>
+ </div></div>
+</section>
+
+<!-- ESTUDIO -->
+<section class="view" id="v-estudio">
+ <div class="stage band"><div class="grid">
+  <div><div class="boardbox"><div id="bStudy"></div></div>
+   <div class="ctrls">
+    <button class="cbtn" id="sFirst" aria-label="Inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 5v14M18 6l-7 6 7 6"/></svg></button>
+    <button class="cbtn" id="sPrev" aria-label="Anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="cbtn" id="sPlay" aria-label="Reproducir"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg></button>
+    <button class="cbtn" id="sNext" aria-label="Siguiente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="cbtn" id="sLast" aria-label="Final"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 5v14M6 6l7 6-7 6"/></svg></button>
+    <button class="cbtn" id="sFlip" aria-label="Girar tablero"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 4v13l-3-3M17 20V7l3 3"/></svg></button>
+   </div>
+  </div>
+  <div class="panel">
+   <div><div class="kick" id="sFam"></div><h2 id="sName" style="margin-top:4px"></h2></div>
+   <div class="badges" id="sBadges"></div>
+   <div class="peon" id="studyPeon"></div>
+   <div class="moves" id="sMoves"></div>
+   <div class="tabs" id="sTabs"><button data-t="idea" class="on">Por qué es buena</button><button data-t="plan">El plan</button><button data-t="counter">Cómo contrarrestarla</button><button data-t="ojo">Ojo con esto</button></div>
+   <div class="tabbody" id="sTab"></div>
+   <div><div class="kick" style="margin-bottom:6px">Otras variantes de esta familia</div><div class="chips" id="sFamily" style="flex-wrap:wrap"></div></div>
+   <div class="row"><button class="btn felt" id="sTrain">Entrenar esta apertura</button><button class="btn ai" data-ask="study">Pregúntale al Mini Peón</button><a class="btn" href="#biblioteca">Volver</a></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ENTRENAR -->
+<section class="view" id="v-entrenar">
+ <div class="stage band"><div class="grid">
+  <div><div class="boardbox"><div id="bTrain"></div></div>
+   <div class="ctrls"><button class="cbtn" id="tFlip" aria-label="Girar tablero"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 4v13l-3-3M17 20V7l3 3"/></svg></button></div>
+  </div>
+  <div class="panel">
+   <div><div class="kick">Modo entrenamiento</div><h2 style="margin-top:4px">Juega la apertura de memoria</h2></div>
+   <label class="kick" for="tSel">Elige la apertura</label>
+   <select class="sel" id="tSel"></select>
+   <div class="row"><span class="kick">Juegas con:</span><button class="chip" data-side="w">Blancas</button><button class="chip" data-side="b">Negras</button><span class="sp"></span><button class="btn sm" id="tRandom">Una al azar</button></div>
+   <div class="peon" id="trainPeon"></div>
+   <div class="result" id="tStatus"></div>
+   <div class="moves" id="tMoves"></div>
+   <div class="row"><button class="btn gold" id="tStart">Empezar</button><button class="btn" id="tHint">Pista</button><button class="btn" id="tPlayOn" hidden>Seguir jugando desde aquí</button><button class="btn ai" data-ask="train">Pregúntale</button></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- JUGAR -->
+<section class="view" id="v-jugar">
+ <div class="stage band"><div class="grid">
+  <div><div class="boardbox"><div id="bPlay"></div></div>
+   <div class="ctrls">
+    <button class="cbtn" id="pUndo" aria-label="Deshacer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2"/></svg></button>
+    <button class="cbtn" id="pFlip" aria-label="Girar tablero"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 4v13l-3-3M17 20V7l3 3"/></svg></button>
+   </div>
+  </div>
+  <div class="panel">
+   <div><div class="kick">Partida de práctica</div><h2 style="margin-top:4px">Juega contra el Mini Peón</h2></div>
+   <div><div class="kick" style="margin-bottom:6px">Nivel del rival</div><div class="chips" id="pLvl" style="flex-wrap:wrap"></div></div>
+   <div class="row"><span class="kick">Modo:</span><button class="chip" data-coach="1">Entrenamiento con pistas</button><button class="chip" data-coach="0">Normal</button></div>
+   <div class="row"><span class="kick">Tu color:</span><button class="chip" data-col="w">Blancas</button><button class="chip" data-col="b">Negras</button><button class="chip" data-col="r">Al azar</button></div>
+   <div class="opening-now" id="pOpening">Apertura: aún no se juega nada</div>
+   <div class="peon" id="playPeon"></div>
+   <div class="coach" id="pCoach" hidden></div>
+   <div class="moves" id="pMoves"></div>
+   <div class="row"><button class="btn gold" id="pNew">Nueva partida</button><button class="btn" id="pHint">Pista</button><button class="btn ai" data-ask="play">¿Cómo voy?</button></div>
+   <label class="row kick" style="gap:10px;cursor:pointer"><input type="checkbox" id="pTips" checked style="width:20px;height:20px"> Avisarme si dejo piezas colgando</label>
+  </div>
+ </div></div>
+</section>
+
+<!-- TRAMPAS -->
+<section class="view" id="v-trampas">
+ <div class="stage band"><div class="grid">
+  <div><div class="boardbox"><div id="bTrap"></div></div></div>
+  <div class="panel">
+   <div><div class="kick" id="xKick">Trampa</div><h2 id="xName" style="margin-top:4px"></h2></div>
+   <div class="badges" id="xBadges"></div>
+   <div class="peon" id="trapPeon"></div>
+   <div class="result" id="xStatus"></div>
+   <div class="row"><button class="btn" id="xRetry">Reintentar</button><button class="btn" id="xHint">Pista</button><button class="btn gold" id="xNext">Siguiente trampa</button><button class="btn ai" data-ask="trap">Explícamela</button></div>
+  </div>
+ </div></div>
+ <div class="band"><div class="wrap">
+  <h2>Trampas que tienes que conocer</h2>
+  <p class="sub">A 300 de elo, la mitad de las partidas se deciden por una trampa en las primeras 10 jugadas. Practica dar el golpe y también aprende a no caer.</p>
+  <div class="cards" id="trapList"></div>
+ </div></div>
+</section>
+
+<!-- QUIZ -->
+<section class="view" id="v-quiz">
+ <div class="stage band"><div class="grid">
+  <div><div class="boardbox"><div id="bQuiz"></div></div></div>
+  <div class="panel">
+   <div><div class="kick">Quiz</div><h2 id="qTitle" style="margin-top:4px">¿Qué apertura es esta?</h2></div>
+   <div class="tabs" id="qMode"><button data-m="name" class="on">Adivina la apertura</button><button data-m="move">Encuentra la jugada del libro</button></div>
+   <div class="score"><div><b id="qStreak">0</b>racha</div><div><b id="qBest">0</b>mejor racha</div><div><b id="qOk">0</b>aciertos</div></div>
+   <div class="peon" id="quizPeon"></div>
+   <div class="opts" id="qOpts"></div>
+   <div class="row"><button class="btn gold" id="qNext">Siguiente</button><button class="btn" id="qStudy" hidden>Estudiar esta apertura</button></div>
+  </div>
+ </div></div>
+</section>
+</main>
+<footer>Academia del Mini Peón · Piezas: diseño de Luna · Reglas de juego: chess.js (BSD) · Tu progreso se guarda solo en este navegador.</footer>
+
+<div id="drawer" aria-hidden="true">
+ <header><span id="dPeon"></span><b>Pregúntale al Mini Peón</b><button id="dClose" aria-label="Cerrar">×</button></header>
+ <div class="ctx" id="dCtx"></div>
+ <div id="chat"></div>
+ <div class="quick" id="dQuick"></div>
+ <form id="chatform"><input id="dIn" placeholder="Escribe tu pregunta…" autocomplete="off"><button class="btn gold" type="submit">Enviar</button></form>
+</div>
+<div class="toast" id="toast"></div>
+
+<script id="chess-src">/*CHESSJS*/</script>
+<script id="engine-src">/*ENGINE*/</script>
+<script>/*DATA*/</script>
+<script>/*APP*/</script>
+</body>
+</html>
