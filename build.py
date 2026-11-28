@@ -14,3 +14,4 @@ import shutil
 # archivos para GitHub Pages en la raíz: index.html + manifest + sw + iconos
 for f in ['manifest.json','sw.js']: shutil.copy('web/'+f,f)
 shutil.copytree('web/icons','icons',dirs_exist_ok=True)
+shutil.copytree('web/sf','sf',dirs_exist_ok=True)

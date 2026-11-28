@@ -4,8 +4,8 @@ App web para aprender aperturas de ajedrez con un mini peón profe:
 
 - **Biblioteca**: 89 aperturas y variantes clásicas, jugada por jugada, con su idea, el plan y cómo contrarrestarlas.
 - **Entrenar**: juega la apertura de memoria con pistas progresivas y estrellas.
-- **Jugar**: partidas contra un motor (4 niveles) con *modo entrenamiento*: amenazas del rival, mejores opciones y por qué.
-- **Libre**: mueve los dos colores, arma situaciones y el Mini Peón te dice las jugadas más comunes (teoría) y las mejores (motor), con el porqué.
+- **Jugar**: partidas contra 7 niveles, desde Peoncito (~300) hasta Stockfish al máximo, con *modo entrenamiento*: amenazas del rival, mejores opciones y por qué.
+- **Libre**: mueve los dos colores o pon las piezas que quieras con el editor; el Mini Peón te dice las jugadas más comunes (teoría) y las mejores según Stockfish, con el porqué.
 - **Trampas**: 16 trampas clásicas para practicar (Légal, Fried Liver, Stafford, Lasker…).
 - **Quiz**: adivina la apertura o encuentra la jugada del libro.
 
@@ -27,3 +27,4 @@ Al publicar cambios, sube la versión en `web/sw.js` (`VERSION`) para que los te
 ## Créditos
 - Piezas: diseño de Luna.
 - Reglas de ajedrez: [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause).
+- Motor: [Stockfish](https://stockfishchess.org) 19 (versión lite) vía [stockfish.js](https://github.com/nmrugg/stockfish.js), GPL-3.0. Licencia en `sf/COPYING-stockfish.txt`.

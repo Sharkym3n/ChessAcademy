@@ -81,7 +81,7 @@ function Board(host,opt={}){
  function choosePromo(color){return new Promise(res=>{const box=promo.firstElementChild;box.innerHTML=['q','r','b','n'].map(p=>`<button data-p="${p}" aria-label="${PNAME[p]}" style="background-image:url('${PIECES[color+p.toUpperCase()]}')"></button>`).join('');promo.hidden=false;box.onclick=e=>{const b=e.target.closest('button');if(!b)return;promo.hidden=true;res(b.dataset.p)}})}
  async function attempt(f,t){const ms=legal(f,t);if(!ms.length)return false;let promotion;if(ms[0].promotion)promotion=await choosePromo(ms[0].color);B.sel=null;if(B.onMove)B.onMove({from:f,to:t,promotion});return true}
  let drag=null;
- host.addEventListener('pointerdown',e=>{if(!B.ch||!B.movable||!promo.hidden)return;const sq=sqFrom(e);if(!sq)return;const p=B.ch.get(sq);
+ host.addEventListener('pointerdown',e=>{if(!B.movable&&opt.onSquare&&B.ch){const sq=sqFrom(e);if(sq){e.preventDefault();opt.onSquare(sq)}return}if(!B.ch||!B.movable||!promo.hidden)return;const sq=sqFrom(e);if(!sq)return;const p=B.ch.get(sq);
   if(B.sel&&B.sel!==sq&&legal(B.sel,sq).length){e.preventDefault();attempt(B.sel,sq);return}
   if(canMove(p)){e.preventDefault();const was=B.sel===sq;B.sel=sq;drawSq();const el=els[sq]&&els[sq].el;if(el){drag={sq,el,was,moved:false,pid:e.pointerId};host.setPointerCapture(e.pointerId)}}
   else{B.sel=null;drawSq()}});
@@ -245,7 +245,7 @@ function trFinish(){train.active=false;train.done=true;trBoard.movable(null);con
 enter.entrenar=()=>{if(!train.o||train.o.id!==train.pick||!train.active)trReset()};
 
 /* ---------- JUGAR ---------- */
-const LEVELS=[[1,'Peoncito','~300'],[2,'Caballero','~600'],[3,'Alfil','~900'],[4,'Torre','~1200']];
+const LEVELS=[[1,'Peoncito','~300'],[2,'Caballero','~600'],[3,'Alfil','~900'],[4,'Torre','~1200'],[5,'Dama','~1600',1600],[6,'Rey','~2000',2000],[7,'Gran Maestro','Stockfish al máximo',0]];
 const game={ch:new Chess(),color:'w',colPick:'w',lvl:store.d.lvl||1,busy:false,over:false,fromTrain:null,id:0};
 let plBoard,plPeon,worker=null,wcb={};
 function initPlay(){plBoard=Board($('#bPlay'),{onMove:plMove});plPeon=Peon($('#playPeon'));
@@ -261,6 +261,32 @@ function initPlay(){plBoard=Board($('#bPlay'),{onMove:plMove});plPeon=Peon($('#p
   worker=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));worker.onmessage=e=>{const f=wcb[e.data.id];delete wcb[e.data.id];f&&f(e.data)};worker.onerror=()=>{worker=null}}catch(e){worker=null}
 }
 let WID=0;
+/* ---------- Stockfish (motor fuerte) ---------- */
+const SF={w:null,ready:null,ok:false,on:null,searching:false,queue:Promise.resolve(),
+ init(){if(this.ready)return this.ready;this.ready=new Promise(res=>{let done=false;const fin=v=>{if(!done){done=true;this.ok=v;res(v)}};
+  try{if(typeof WebAssembly!=='object'||location.protocol==='file:'){fin(false);return}
+   const w=new Worker('sf/stockfish.js');this.w=w;const to=setTimeout(()=>fin(false),15000);
+   w.onmessage=e=>{const l=String(e.data);if(this.on)this.on(l);if(l==='readyok'){clearTimeout(to);fin(true)}};
+   w.onerror=()=>{clearTimeout(to);fin(false)};w.postMessage('uci');w.postMessage('setoption name Hash value 16');w.postMessage('isready')}catch(e){fin(false)}});return this.ready},
+ search(fen,o={}){if(this.searching&&this.w)this.w.postMessage('stop');
+  const job=()=>new Promise(res=>{const lines={};this.searching=true;const w=this.w;let t=null;
+   const done=best=>{clearTimeout(t);this.on=null;this.searching=false;res({best,lines:Object.keys(lines).sort((a,b)=>a-b).map(k=>lines[k])})};
+   this.on=l=>{if(l.startsWith('info')&&l.includes(' pv ')){const mp=+((l.match(/ multipv (\d+)/)||[0,1])[1]),sc=l.match(/ score (cp|mate) (-?\d+)/);if(sc)lines[mp]={depth:+((l.match(/ depth (\d+)/)||[0,0])[1]),cp:sc[1]==='cp'?+sc[2]:null,mate:sc[1]==='mate'?+sc[2]:null,pv:l.split(' pv ')[1].trim().split(' ')}}
+    else if(l.startsWith('bestmove'))done(l.split(' ')[1])};
+   w.postMessage('setoption name MultiPV value '+(o.multipv||1));
+   if(o.elo){w.postMessage('setoption name UCI_LimitStrength value true');w.postMessage('setoption name UCI_Elo value '+o.elo)}else w.postMessage('setoption name UCI_LimitStrength value false');
+   w.postMessage('position fen '+fen);w.postMessage(o.depth?'go depth '+o.depth:'go movetime '+(o.movetime||1000));
+   t=setTimeout(()=>{w.postMessage('stop');setTimeout(()=>{if(this.on)done(null)},1500)},(o.movetime||3000)+6000)});
+  const p=this.queue.then(job,job);this.queue=p.catch(()=>{});return p}};
+const uciMove=u=>u&&({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||undefined});
+const sfScore=l=>l.mate!=null?(l.mate>0?100000-(2*l.mate-1):-100000+2*(-l.mate)):l.cp;
+async function engineAnalyze(fen,ms=1400,mpv=3){
+ if(await SF.init()){const r=await SF.search(fen,{multipv:mpv,movetime:ms});const list=[];
+  for(const l of r.lines){try{const c=new Chess(fen);const m=c.move(uciMove(l.pv[0]));list.push({from:m.from,to:m.to,promotion:m.promotion,san:m.san,score:sfScore(l),pv:l.pv,depth:l.depth})}catch(e){}}
+  if(list.length){list.sort((a,b)=>b.score-a.score);let reply=null;try{const c=new Chess(fen);c.move(uciMove(list[0].pv[0]));if(list[0].pv[1]){const m=c.move(uciMove(list[0].pv[1]));reply={san:m.san,from:m.from,to:m.to}}}catch(e){}
+   return {list,reply,sf:true,depth:list[0].depth}}}
+ const an=await analyzeFen(fen);return {...an,sf:false}}
+async function botMove(fen,level){if(level>=5&&await SF.init()){const L=LEVELS[level-1];const r=await SF.search(fen,L[3]?{elo:L[3],movetime:700}:{movetime:1500});if(r.best&&r.best!=='(none)')return uciMove(r.best)}return think(fen,Math.min(level,4))}
 function think(fen,level){return new Promise(res=>{if(worker){const id=++WID;wcb[id]=d=>res(d.move);worker.postMessage({id,fen,level});setTimeout(()=>{if(wcb[id]){delete wcb[id];const m=ENGINE.think(fen,level);res(m&&{from:m.from,to:m.to,promotion:m.promotion})}},9000)}else setTimeout(()=>{const m=ENGINE.think(fen,level);res(m&&{from:m.from,to:m.to,promotion:m.promotion})},30)})}
 function topMoves(fen){return new Promise(res=>{const local=()=>setTimeout(()=>res(ENGINE.top(fen)),30);if(worker){const id=++WID;wcb[id]=d=>res(d.list||[]);worker.postMessage({id,fen,mode:'top'});setTimeout(()=>{if(wcb[id]){delete wcb[id];local()}},9000)}else local()})}
 const ART={p:'el peón',n:'el caballo',b:'el alfil',r:'la torre',q:'la dama',k:'el rey'},VAL={p:1,n:3,b:3,r:5,q:9,k:0};
@@ -288,7 +314,7 @@ function reasons(c,m){const me=c.turn(),opp=me==='w'?'b':'w',r=[];const a=new Ch
  else if(m.piece==='p'&&/^[bg][27]$/.test(m.from))r.push('prepara el fianchetto: el alfil irá a la diagonal larga');
  else if(m.piece==='p'&&/^c[27]$/.test(m.from))r.push('pelea por el centro desde el costado');
  else if(m.piece==='p'&&/^[ah]/.test(m.from))r.push('da una casilla de escape y evita que te molesten las piezas rivales');
- if(m.piece==='k'&&!m.san.startsWith('O-O'))r.push('ojo: mover el rey pierde el derecho a enrocar');
+ if(m.piece==='k'&&!m.san.startsWith('O-O')&&(me==='w'?/[KQ]/:/[kq]/).test(c.fen().split(' ')[2]))r.push('ojo: mover el rey pierde el derecho a enrocar');
  if(ha.includes(m.to))r.push('la pieza queda atacada, pero el motor ve que funciona: ¡hay una táctica!');
  if(!r.length)r.push(`mejora la posición de tu ${PNAME[m.piece]} y prepara el siguiente plan`);
  const t=r.join('; ');return t[0].toUpperCase()+t.slice(1)+'.'}
@@ -297,7 +323,7 @@ async function coach(){const box=$('#pCoach');if(!store.d.coach||game.over||game
  const c=game.ch,tok=++coachTok,fen=c.fen(),h=c.history(),th=threats(c);
  const head=`<div class="ch">Pistas del Mini Peón <span>· tu turno</span></div><div class="threat ${th.calm?'calm':''}">${th.html}</div>`;
  box.hidden=false;box.innerHTML=head+'<div class="kick">Buscando tus mejores opciones…</div>';if(th.arrow)plBoard.arrows([th.arrow]);
- const list=await topMoves(fen);if(tok!==coachTok||game.ch.fen()!==fen)return;game.coachData={fen,list};
+ const list=(await engineAnalyze(fen,900,3)).list;if(tok!==coachTok||game.ch.fen()!==fen)return;game.coachData={fen,list};
  const bk=bookMoves(h),keys=Object.keys(bk);let cands;
  if(keys.length&&h.length<24)cands=keys.sort((a,b)=>bk[b].length-bk[a].length).slice(0,3).map((san,i)=>{const m=new Chess(fen).move(san),o=bk[san][0];return {m,best:i===0,tag:'De libro',why:explain(o.n[h.length+1],m,h.length+1)+` <span class="kick">(${esc(o.name)})</span>`}});
  else cands=list.slice(0,3).filter((x,i)=>i===0||list[0].score-x.score<220).map((x,i)=>{const m=new Chess(fen).move(x);return {m,best:i===0,tag:i===0?'La mejor':'También buena',why:reasons(c,m)}});
@@ -312,12 +338,12 @@ function plRefresh(){const c=game.ch;plBoard.set(c,lastOf(c));const h=c.history(
  $('#pOpening').innerHTML=openingHTML(h,'Apertura: aún no se juega nada')}
 function plTurn(){const c=game.ch;if(plCheckEnd())return;if(c.turn()===game.color){plBoard.movable(game.color);coach();return}
  plBoard.movable(null);game.busy=true;const id=game.id,t0=Date.now();
- const hist=c.history(),bk=bookMoves(hist),keys=Object.keys(bk),useBook=keys.length&&hist.length<24&&Math.random()<[0,.55,.8,.95,1][game.lvl];
+ const hist=c.history(),bk=bookMoves(hist),keys=Object.keys(bk),useBook=keys.length&&hist.length<24&&Math.random()<[0,.55,.8,.95,1,1,1,.85][game.lvl];
  const go=mv=>{if(id!==game.id)return;setTimeout(()=>{if(id!==game.id)return;game.busy=false;let m;try{m=c.move(mv)}catch(e){m=null}if(!m){plTurn();return}tick(m.captured);plRefresh();
   const o=findOpening(c.history());const note=o&&o.mv[c.history().length-1]===m.san&&c.history().every((s,k)=>o.mv[k]===s)?o.n[c.history().length]:null;
   if(!plCheckEnd())plPeon.say(`${game.verdict?'<span class="kick">Sobre tu jugada:</span> '+game.verdict+'<br>':''}Juego <b>${figs(esc(m.san))}</b>. ${explain(note,m,c.history().length)} Tu turno.`,'think');game.verdict=null;plTurn()},Math.max(0,450-(Date.now()-t0)))};
  if(useBook){const w=keys.map(k=>bk[k].length);let r=Math.random()*w.reduce((a,b)=>a+b,0),pick=keys[0];for(let i=0;i<keys.length;i++){r-=w[i];if(r<=0){pick=keys[i];break}}go(pick)}
- else think(c.fen(),game.lvl).then(m=>{if(m)go(m);else{game.busy=false;plCheckEnd()}})}
+ else botMove(c.fen(),game.lvl).then(m=>{if(m)go(m);else{game.busy=false;plCheckEnd()}})}
 function hanging(c,color){const opp=color==='w'?'b':'w',V={p:1,n:3,b:3,r:5,q:9,k:0},out=[];const bd=c.board();
  for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=bd[r][f];if(!p||p.color!==color||p.type==='k')continue;const sq='abcdefgh'[f]+(8-r);const att=c.attackers(sq,opp);if(!att.length)continue;const def=c.attackers(sq,color);const minA=Math.min(...att.map(s=>V[c.get(s).type]||0));if(!def.length||minA<V[p.type])out.push([sq,p.type])}return out}
 function plMove(mv){if(game.busy||game.over)return;game.verdict=null;const c=game.ch;const before=c.history(),fenB=c.fen();let m;try{m=c.move(mv)}catch(e){plBoard.redraw();return}coachTok++;$('#pCoach').hidden=true;tick(m.captured);plRefresh();plBoard.arrows([]);
@@ -325,12 +351,16 @@ function plMove(mv){if(game.busy||game.over)return;game.verdict=null;const c=gam
  if(bk[m.san]){const op=bk[m.san][0];msg=`<b>${figs(esc(m.san))}</b>: ¡jugada de libro! ${explain(op.n[h.length],m,h.length)}`}
  else if(Object.keys(bk).length&&h.length<=16){const alt=Object.keys(bk).slice(0,3).map(s=>figs(esc(s))).join(', ');msg=`Saliste de la libreta con <b>${figs(esc(m.san))}</b>. No está mal necesariamente; las jugadas de libro aquí eran: ${alt}.`}
  else msg=fmt(describe(m,h.length));
- let mood='happy';const cd=game.coachData;
- if(store.d.coach&&cd&&cd.fen===fenB&&!bk[m.san]&&cd.list.length){const i=cd.list.findIndex(x=>x.from===m.from&&x.to===m.to),b=cd.list[0];if(i>=0){const d=b.score-cd.list[i].score;
+ let mood='happy',needEval=null;const cd=game.coachData;
+ if(store.d.coach&&cd&&cd.fen===fenB&&!bk[m.san]&&cd.list.length){const i=cd.list.findIndex(x=>x.from===m.from&&x.to===m.to),b=cd.list[0];if(i<0&&SF.ok&&!c.isGameOver())needEval=b;if(i>=0){const d=b.score-cd.list[i].score;
   game.verdict=(i===0||d<=25?'<b>¡Excelente, era la mejor jugada!</b> ':d<=110?(Object.keys(bk).length?'<b>Jugable</b>, aunque no es de libro. ':'<b>Buena jugada.</b> '):d<=280?`Jugable, pero era mejor <b>${figs(esc(b.san))}</b>. `:`<b>Ojo:</b> esta jugada te cuesta material o posición. Lo mejor era <b>${figs(esc(b.san))}</b>: ${reasons(new Chess(fenB),new Chess(fenB).move(b))} `);msg=game.verdict+msg;if(d>280)mood='oops'}}
  if($('#pTips').checked&&!c.isGameOver()){const hg=hanging(c,game.color);if(hg.length){const[sq,t]=hg[0];msg+=` <br><b>¡Ojo!</b> Tu ${PNAME[t]} de ${sq} quedó atacado y mal defendido.`;mood='oops';plBoard.marks({[sq]:'bad'});setTimeout(()=>plBoard.marks({}),1800)}
   if(m.piece==='q'&&h.length<10){msg+=' <br>Recuerda: la dama temprano recibe ataques.';mood=mood==='oops'?mood:'think'}
   if(h.length>=20&&!h.some((s,k)=>(k%2===(game.color==='w'?0:1))&&s.startsWith('O-O'))&&c.board().flat().some(p=>p&&p.type==='k'&&p.color===game.color&&p.square===(game.color==='w'?'e1':'e8')))msg+=' <br>Tu rey sigue en el centro: ¡piensa en enrocar!'}
+ if(needEval){const best=needEval,id=game.id;game.busy=true;plPeon.say(msg,mood);
+  engineAnalyze(c.fen(),450,1).then(an=>{game.busy=false;if(id!==game.id||game.ch.fen()!==c.fen())return;const ev=an.list[0]?-an.list[0].score:null;
+   if(ev!=null){const d=best.score-ev;game.verdict=d<=40?'<b>¡Muy buena jugada!</b> ':d<=120?'<b>Jugable.</b> ':d<=280?`Jugable, pero era mejor <b>${figs(esc(best.san))}</b>. `:`<b>Ojo:</b> esta jugada te cuesta material o posición. Lo mejor era <b>${figs(esc(best.san))}</b>: ${reasons(new Chess(fenB),new Chess(fenB).move(best))} `;plPeon.say(game.verdict+msg,d>280?'oops':mood)}
+   plTurn()});return}
  plPeon.say(msg,mood);plTurn()}
 function plCheckEnd(){const c=game.ch;if(!c.isGameOver())return false;game.over=true;plBoard.movable(null);let t,mood='happy';
  if(c.isCheckmate()){const won=c.turn()!==game.color;t=won?'<b>¡Jaque mate! Ganaste.</b> Muy bien jugado. ¿Subimos de nivel?':'<b>Jaque mate.</b> Esta vez gané yo. Revisa dónde se torció la partida y vuelve a intentarlo.';mood=won?'wow':'oops'}
@@ -338,42 +368,77 @@ function plCheckEnd(){const c=game.ch;if(!c.isGameOver())return false;game.over=
  plPeon.say(t+'<br>Aprieta <b>¿Cómo voy?</b> y te analizo la partida.',mood);return true}
 function plHint(){if(game.busy||game.over||game.ch.turn()!==game.color)return;const h=game.ch.history(),bk=bookMoves(h),keys=Object.keys(bk);
  if(keys.length&&h.length<24){const san=keys.sort((a,b)=>bk[b].length-bk[a].length)[0];const c=new Chess(game.ch.fen());const m=c.move(san);plBoard.arrows([[m.from,m.to,'g']]);plPeon.say(`La jugada de libro más común aquí es <b>${figs(esc(san))}</b> (${esc(bk[san][0].name)}).`,'think');return}
- plPeon.say('Déjame pensar…','think');game.busy=true;const id=game.id;think(game.ch.fen(),4).then(m=>{game.busy=false;if(id!==game.id||!m)return;plBoard.arrows([[m.from,m.to,'g']]);plPeon.say(`Yo jugaría <b>${figs(esc(sanOf(game.ch.fen(),m)||''))}</b>. Antes de hacerla, pregúntate: ¿qué amenaza?`,'think')})}
+ plPeon.say('Déjame pensar…','think');game.busy=true;const id=game.id;engineAnalyze(game.ch.fen(),1200,1).then(an=>{game.busy=false;const m=an.list[0];if(id!==game.id||!m)return;plBoard.arrows([[m.from,m.to,'g']]);plPeon.say(`Yo jugaría <b>${figs(esc(sanOf(game.ch.fen(),m)||''))}</b>. Antes de hacerla, pregúntate: ¿qué amenaza?`,'think')})}
 enter.jugar=()=>{plUI();if(game.fromTrain){const h=game.fromTrain;game.fromTrain=null;plNew(h)}else if(!game.ch.history().length&&!game.started){game.started=true;plNew()}else{plRefresh();plBoard.movable(game.over||game.busy?null:game.color)}};
 
 /* ---------- LIBRE ---------- */
-const free={ch:new Chess(),tok:0,an:null};
+const free={ch:new Chess(),tok:0,an:null,start:null,mode:'move',map:{},turn:'w',brush:'wQ'};
 let fBoard,fPeon;
 function analyzeFen(fen){return new Promise(res=>{const local=()=>setTimeout(()=>res(ENGINE.analyze(fen)),30);if(worker){const id=++WID;wcb[id]=d=>res(d.an||{list:[],reply:null});worker.postMessage({id,fen,mode:'analyze'});setTimeout(()=>{if(wcb[id]){delete wcb[id];local()}},15000)}else local()})}
-function initFree(){fBoard=Board($('#bFree'),{onMove:fMove});fPeon=Peon($('#freePeon'));
- try{if(store.d.freeHist)store.d.freeHist.forEach(m=>free.ch.move(m))}catch(e){free.ch=new Chess()}
- $('#fUndo').onclick=()=>{if(free.ch.undo()){fRefresh(true)}};
- $('#fReset').onclick=()=>{free.ch=new Chess();fRefresh(true)};
+const FILES8='abcdefgh';
+function mapFromCh(c){const m={};c.board().forEach(row=>row.forEach(p=>{if(p)m[p.square]=p.color+p.type.toUpperCase()}));return m}
+function mapToFen(map,turn){let rows=[];for(let r=8;r>=1;r--){let row='',e=0;for(let f=0;f<8;f++){const c=map[FILES8[f]+r];if(!c){e++;continue}if(e){row+=e;e=0}row+=c[0]==='w'?c[1]:c[1].toLowerCase()}if(e)row+=e;rows.push(row)}
+ let cs='';if(map.e1==='wK'&&map.h1==='wR')cs+='K';if(map.e1==='wK'&&map.a1==='wR')cs+='Q';if(map.e8==='bK'&&map.h8==='bR')cs+='k';if(map.e8==='bK'&&map.a8==='bR')cs+='q';
+ return rows.join('/')+' '+turn+' '+(cs||'-')+' - 0 1'}
+function fakeCh(map,turn){return {board(){const b=[];for(let r=8;r>=1;r--){const row=[];for(let f=0;f<8;f++){const sq=FILES8[f]+r,c=map[sq];row.push(c?{square:sq,type:c[1].toLowerCase(),color:c[0]}:null)}b.push(row)}return b},inCheck(){return false},turn(){return turn},get(sq){const c=map[sq];return c?{type:c[1].toLowerCase(),color:c[0]}:null},moves(){return []},history(){return []}}}
+function validMap(map,turn){const v=Object.values(map);const wk=v.filter(x=>x==='wK').length,bk=v.filter(x=>x==='bK').length;
+ if(wk!==1||bk!==1)return {err:`Cada bando necesita <b>exactamente un rey</b> (ahora hay ${wk} blanco${wk===1?'':'s'} y ${bk} negro${bk===1?'':'s'}).`};
+ if(Object.entries(map).some(([sq,c])=>c[1]==='P'&&/[18]$/.test(sq)))return {err:'No puede haber <b>peones en la primera ni en la última fila</b>: ahí ya habrían coronado.'};
+ const fen=mapToFen(map,turn);let c;try{c=new Chess(fen)}catch(e){return {err:'Esa posición no es válida. Revisa las piezas.'}}
+ try{const f2=fen.split(' ');f2[1]=turn==='w'?'b':'w';const c2=new Chess(f2.join(' '));if(c2.inCheck())return {err:`El rey ${turn==='w'?'negro':'blanco'} está en jaque, pero le toca a las ${turn==='w'?'blancas':'negras'}: eso es imposible. Cambia el turno o mueve las piezas.`}}catch(e){}
+ return {c,fen}}
+function fEditDraw(){fBoard.set(fakeCh(free.map,free.turn));fBoard.movable(null);fBoard.arrows([]);
+ $$('#fEdit [data-turn]').forEach(b=>b.classList.toggle('on',b.dataset.turn===free.turn));
+ $$('#fPal button').forEach(b=>b.classList.toggle('on',b.dataset.p===free.brush))}
+function fSetMode(mode){if(mode==='edit'){free.mode='edit';free.tok++;free.map=mapFromCh(free.ch);free.turn=free.ch.turn();$('#fEdit').hidden=false;$('#fPal').hidden=false;$('#fRes').hidden=true;$('#fOpening').hidden=true;['#fMoves','#fAskRow','#fAutoRow'].forEach(x=>$(x).hidden=true);fEditDraw();
+  fPeon.say('<b>Modo poner piezas.</b> Elige una pieza en la paleta de abajo del tablero y toca las casillas. Cuando termines, aprieta <b>Listo, analizar</b>.','happy')}
+ else{const v=validMap(free.map,free.turn);if(v.err){fPeon.say(v.err,'oops');return false}
+  free.mode='move';free.ch=v.c;free.start=(v.fen.split(' ').slice(0,4).join(' ')===new Chess().fen().split(' ').slice(0,4).join(' '))?null:v.fen;
+  $('#fEdit').hidden=true;$('#fPal').hidden=true;$('#fOpening').hidden=false;['#fMoves','#fAskRow','#fAutoRow'].forEach(x=>$(x).hidden=false);fRefresh(true)}
+ $$('#fMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===free.mode));return true}
+function initFree(){fBoard=Board($('#bFree'),{onMove:fMove,onSquare:fSquare});fPeon=Peon($('#freePeon'));
+ try{free.start=store.d.freeStart||null;free.ch=new Chess(free.start||undefined);if(store.d.freeHist)store.d.freeHist.forEach(m=>free.ch.move(m))}catch(e){free.ch=new Chess();free.start=null}
+ const PAL=['wK','wQ','wR','wB','wN','wP','x','bK','bQ','bR','bB','bN','bP'];
+ $('#fPal').innerHTML=PAL.map(p=>p==='x'?'<button data-p="x" aria-label="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M19 20H8l-4-4 10-10 6 6-6 6M9 11l5 5"/></svg></button>':`<button data-p="${p}" aria-label="${p[0]==='w'?'blanco':'negro'} ${PNAME[p[1].toLowerCase()]}" style="background-image:url('${PIECES[p]}')"></button>`).join('');
+ $('#fPal').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;free.brush=b.dataset.p;fEditDraw()};
+ $('#fMode').onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m!==free.mode)fSetMode(b.dataset.m)};
+ $$('#fEdit [data-turn]').forEach(b=>b.onclick=()=>{free.turn=b.dataset.turn;fEditDraw()});
+ $('#fStartPos').onclick=()=>{free.map=mapFromCh(new Chess());free.turn='w';fEditDraw()};
+ $('#fClear').onclick=()=>{free.map={};fEditDraw()};
+ $('#fKings').onclick=()=>{free.map={e1:'wK',e8:'bK'};fEditDraw()};
+ $('#fDone').onclick=()=>fSetMode('move');
+ $('#fUndo').onclick=()=>{if(free.mode==='move'&&free.ch.undo()){fRefresh(true)}};
+ $('#fReset').onclick=()=>{if(free.mode==='edit')fSetMode('move');free.start=null;free.ch=new Chess();fRefresh(true)};
  $('#fFlip').onclick=()=>fBoard.flip();
  $('#fAsk').onclick=()=>fAnalyze();
  $('#fAuto').checked=store.d.freeAuto!==false;$('#fAuto').onchange=e=>{store.d.freeAuto=e.target.checked;store.save();if(e.target.checked)fAnalyze()};
- $('#fMoves').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const n=+b.dataset.i+1,h=free.ch.history();free.ch=new Chess();h.slice(0,n).forEach(m=>free.ch.move(m));fRefresh(true)};
+ $('#fMoves').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const n=+b.dataset.i+1,h=free.ch.history();free.ch=new Chess(free.start||undefined);h.slice(0,n).forEach(m=>free.ch.move(m));fRefresh(true)};
  $('#fRes').onclick=e=>{const g=e.target.closest('[data-play]');if(g){fMove(JSON.parse(g.dataset.play));return}const c=e.target.closest('.cand');if(c&&c.dataset.arrow){$$('#fRes .cand').forEach(z=>z.classList.toggle('on',z===c));const[a,b,col]=c.dataset.arrow.split(',');fBoard.arrows([[a,b,col]])}}}
+function fSquare(sq){if(free.mode!=='edit')return;const b=free.brush;
+ if(b==='x'||free.map[sq]===b)delete free.map[sq];
+ else{if(b[1]==='P'&&/[18]$/.test(sq)){toast('Los peones no pueden ir en la primera ni en la última fila');return}
+  if(b[1]==='K'){for(const k in free.map)if(free.map[k]===b)delete free.map[k]}free.map[sq]=b}
+ tick(false);fEditDraw()}
 function fRefresh(analyze){const c=free.ch,h=c.history();fBoard.set(c,lastOf(c));fBoard.movable(c.isGameOver()?null:'both');fBoard.arrows([]);
  $('#fMoves').innerHTML=movesHTML(h,h.length-1);$('#fMoves').scrollTop=1e5;
- $('#fOpening').innerHTML=openingHTML(h,'Apertura: posición inicial');
- store.d.freeHist=h;store.save();free.tok++;
+ $('#fOpening').innerHTML=free.start?'Posición armada por ti':openingHTML(h,'Apertura: posición inicial');
+ store.d.freeHist=h;store.d.freeStart=free.start;store.save();free.tok++;
  if(c.isGameOver()){$('#fRes').hidden=true;fPeon.say(c.isCheckmate()?`<b>¡Jaque mate!</b> Ganan las ${c.turn()==='w'?'negras':'blancas'}.`:'<b>Tablas.</b> La partida terminó empatada.','wow');return}
  const side=c.turn()==='w'?'blancas':'negras';
  if(analyze&&$('#fAuto').checked)fAnalyze();
  else{$('#fRes').hidden=true;fPeon.say(`Le toca a las <b>${side}</b>. Mueve tú la pieza que quieras, o aprieta <b>Analizar</b> y te digo las mejores opciones.`,'happy')}}
-function fMove(mv){const c=free.ch;let m;try{m=c.move(mv)}catch(e){fBoard.redraw();return}tick(m.captured);
- const h=c.history();const bk=bookMoves(h.slice(0,-1));
+function fMove(mv){if(free.mode!=='move')return;const c=free.ch;let m;try{m=c.move(mv)}catch(e){fBoard.redraw();return}tick(m.captured);
+ const h=c.history();const bk=free.start?{}:bookMoves(h.slice(0,-1));
  fRefresh(false);
  const note=bk[m.san]?explain(bk[m.san][0].n[h.length],m,h.length):fmt(describe(m,h.length));
  fPeon.say(`<b>${figs(esc(m.san))}</b>${bk[m.san]?' <span class="kick">(de libro)</span>':''}: ${note}`,'happy');
  if($('#fAuto').checked)setTimeout(()=>fAnalyze(true),60)}
 function evalWords(sw){const a=Math.abs(sw),who=sw>0?'blancas':'negras';
  if(a<40)return 'Posición igualada';if(a<130)return `Las ${who} están un poquito mejor`;if(a<350)return `Las ${who} están mejor`;if(a<900)return `Las ${who} tienen ventaja clara`;return `Las ${who} están ganando`}
-async function fAnalyze(keepSay){const c=free.ch;if(c.isGameOver())return;const box=$('#fRes'),tok=++free.tok,fen=c.fen(),h=c.history(),side=c.turn();
- box.hidden=false;box.innerHTML='<div class="ch">El Mini Peón está pensando…</div><div class="kick">Calculando las jugadas más comunes y las mejores.</div>';
+async function fAnalyze(keepSay){if(free.mode!=='move')return;const c=free.ch;if(c.isGameOver())return;const box=$('#fRes'),tok=++free.tok,fen=c.fen(),h=c.history(),side=c.turn();
+ box.hidden=false;box.innerHTML='<div class="ch">El Mini Peón está pensando…</div><div class="kick">Calculando con Stockfish las mejores jugadas.</div>';
  const th=threats(c);if(th.arrow)fBoard.arrows([th.arrow]);
- const an=await analyzeFen(fen);if(tok!==free.tok||free.ch.fen()!==fen)return;
+ const an=await engineAnalyze(fen,1600,3);if(tok!==free.tok||free.ch.fen()!==fen)return;
  const list=an.list||[];if(!list.length){box.hidden=true;return}
  const best=list[0],mk=x=>new Chess(fen).move(x);
  const sw=side==='w'?best.score:-best.score;
@@ -381,19 +446,19 @@ async function fAnalyze(keepSay){const c=free.ch;if(c.isGameOver())return;const 
  else if(best.score<=-99000)evalTxt=`Cuidado: las ${side==='w'?'blancas':'negras'} están perdidas, el rival tiene mate.`;else evalTxt=evalWords(sw)+` <span class="kick">(${sw>0?'+':''}${(sw/100).toFixed(1)})</span>`;
  const pct=best.score>=99000?(side==='w'?98:2):best.score<=-99000?(side==='w'?2:98):Math.round(50+48*Math.tanh(sw/450));
  // jugadas comunes (libreta)
- const bk=bookMoves(h),bkeys=Object.keys(bk).sort((a,b)=>bk[b].length-bk[a].length).slice(0,4);
+ const bk=free.start?{}:bookMoves(h),bkeys=Object.keys(bk).sort((a,b)=>bk[b].length-bk[a].length).slice(0,4);
  const tot=bkeys.reduce((a,k)=>a+bk[k].length,0);
  const bookHTML=bkeys.length?`<div class="sec">Las más comunes (teoría de aperturas)</div>`+bkeys.map(san=>{const m=mk(san),o=bk[san][0];const pc=Math.round(100*bk[san].length/tot);
    return `<div class="cand" data-arrow="${m.from},${m.to},a"><span class="mv">${figs(esc(san))}</span><span class="tag">${pc}% de las líneas</span><span class="why">${explain(o.n[h.length+1],m,h.length+1)} <span class="kick">(${esc(bk[san].slice(0,2).map(x=>x.name).join(' · '))})</span></span><button class="btn sm go" data-play='${JSON.stringify({from:m.from,to:m.to,promotion:m.promotion})}'><span>Jugar ${figs(esc(san))}</span></button></div>`}).join(''):'';
  const engs=list.slice(0,3).filter((x,i)=>i===0||best.score-x.score<200);
- const engHTML=`<div class="sec">Las mejores según el motor</div>`+engs.map((x,i)=>{const m=mk(x);const diff=best.score-x.score;
-   return `<div class="cand" data-arrow="${m.from},${m.to},${i===0?'g':'a'}"><span class="mv">${figs(esc(m.san))}</span><span class="tag ${i===0?'best':''}">${i===0?'La mejor':diff<40?'Casi igual de buena':'También buena'}</span><span class="why">${reasons(c,m)}${i===0&&an.reply?` Lo más probable es que el rival responda <b>${figs(esc(an.reply.san))}</b>.`:''}</span><button class="btn sm go" data-play='${JSON.stringify({from:m.from,to:m.to,promotion:m.promotion})}'><span>Jugar ${figs(esc(m.san))}</span></button></div>`}).join('');
+ const engHTML=`<div class="sec">Las mejores según ${an.sf?'Stockfish':'el motor'} ${an.sf&&an.depth<60?`<span class="engine-tag">(profundidad ${an.depth})</span>`:''}</div>`+engs.map((x,i)=>{const m=mk(x);const diff=best.score-x.score;
+   return `<div class="cand" data-arrow="${m.from},${m.to},${i===0?'g':'a'}"><span class="mv">${figs(esc(m.san))}</span><span class="tag ${i===0?'best':''}">${i===0?'La mejor':diff<40?'Casi igual de buena':'También buena'}</span><span class="why">${x.score>=99000?`<b>¡Lleva a jaque mate en ${Math.ceil((100001-x.score)/2)}!</b> `:x.score<=-99000?'<b>Ojo: después de esto el rival tiene mate.</b> ':''}${reasons(c,m)}${i===0&&an.reply?` Lo más probable es que el rival responda <b>${figs(esc(an.reply.san))}</b>.`:''}</span><button class="btn sm go" data-play='${JSON.stringify({from:m.from,to:m.to,promotion:m.promotion})}'><span>Jugar ${figs(esc(m.san))}</span></button></div>`}).join('');
  box.innerHTML=`<div class="ch">Análisis del Mini Peón <span>· juegan ${side==='w'?'blancas':'negras'}</span></div>
   <div class="evaltxt">${evalTxt}</div><div class="evalbar" title="Blancas a la izquierda"><i style="width:${pct}%"></i></div>
   <div class="threat ${th.calm?'calm':''}">${th.html}</div>${bookHTML}${engHTML}`;
  const arrows=[...engs.map((x,i)=>[x.from,x.to,i===0?'g':'a'])];if(th.arrow)arrows.push(th.arrow);fBoard.arrows(arrows);
  if(!keepSay){const bm=mk(best);fPeon.say(`Juegan las <b>${side==='w'?'blancas':'negras'}</b>. ${bkeys.length?`Lo más jugado aquí es <b>${figs(esc(bkeys[0]))}</b>. `:''}La mejor según el motor es <b>${figs(esc(bm.san))}</b> (flecha verde).`,'think')}}
-enter.libre=()=>{fRefresh(false);if($('#fAuto').checked)fAnalyze()};
+enter.libre=()=>{if(free.mode==='edit'){fEditDraw();return}fRefresh(false);if($('#fAuto').checked)fAnalyze()};
 
 /* ---------- TRAMPAS ---------- */
 const trap={t:null,i:0,miss:0,done:false,ch:null};
@@ -481,6 +546,8 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=
 $('#installBtn').onclick=async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;$('#installBtn').hidden=true};
 const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone;
 if(onPages&&!standalone&&/iphone|ipad|ipod/i.test(navigator.userAgent))$('#iosHint').hidden=false;
+
+setTimeout(()=>SF.init(),1200);
 
 /* ---------- boot ---------- */
 initHome();initLib();initStudy();initTrain();initPlay();initFree();initTraps();initQuiz();

@@ -212,6 +212,14 @@ body.bd-purple .promo button{background-color:#f0f1f0}
 /* coach */
 .coach{display:flex;flex-direction:column;gap:8px;border:2px solid var(--brass);border-radius:14px;padding:12px;background:color-mix(in srgb,var(--brassbg) 9%,var(--card))}
 .coach[hidden]{display:none}
+.palette{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:16px auto 0;max-width:600px}
+.palette[hidden]{display:none}
+.palette button{aspect-ratio:1;border-radius:12px;border:2px solid rgba(255,255,255,.2);background:rgba(255,255,255,.12) center/86% no-repeat;cursor:pointer;min-height:40px;color:var(--onfelt);display:grid;place-items:center}
+.palette button.on{border-color:var(--brassbg);background-color:rgba(217,169,58,.4);box-shadow:0 0 0 2px var(--brassbg)}
+.palette button svg{width:55%;height:55%}
+.editbox{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:14px;border:2px dashed var(--brass);background:color-mix(in srgb,var(--brassbg) 8%,var(--card))}
+.editbox[hidden]{display:none}
+.engine-tag{font-size:12px;font-weight:800;color:var(--muted)}
 .evalbar{position:relative;height:14px;border-radius:999px;background:#2b2b2e;overflow:hidden;border:1px solid var(--line)}
 .evalbar i{position:absolute;left:0;top:0;bottom:0;background:#f4f4f4;transition:width .4s}
 .evaltxt{font-weight:800;font-size:15px}
@@ -423,15 +431,23 @@ html{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
     <button class="cbtn" id="fUndo" aria-label="Deshacer jugada"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2"/></svg></button>
     <button class="cbtn" id="fFlip" aria-label="Girar tablero"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 4v13l-3-3M17 20V7l3 3"/></svg></button>
    </div>
+   <div class="palette" id="fPal" hidden></div>
   </div>
   <div class="panel">
    <div class="mhide"><div class="kick">Modo libre</div><h2 style="margin-top:4px">Tú mueves los dos colores</h2></div>
+   <div class="tabs" id="fMode"><button data-m="move" class="on">Mover piezas</button><button data-m="edit">Poner piezas</button></div>
+   <div class="editbox" id="fEdit" hidden>
+    <div class="row"><span class="kick">Le toca a:</span><button class="chip" data-turn="w">Blancas</button><button class="chip" data-turn="b">Negras</button></div>
+    <div class="row"><button class="btn sm" id="fStartPos">Posición inicial</button><button class="btn sm" id="fClear">Vaciar tablero</button><button class="btn sm" id="fKings">Solo reyes</button></div>
+    <p class="kick" style="margin:0">Elige una pieza abajo del tablero y toca las casillas para ponerla. Tocar la misma pieza otra vez la quita.</p>
+    <button class="btn gold" id="fDone">Listo, analizar esta posición</button>
+   </div>
    <div class="opening-now" id="fOpening">Apertura: posición inicial</div>
    <div class="peon" id="freePeon"></div>
    <div class="coach" id="fRes" hidden></div>
    <div class="moves" id="fMoves"></div>
-   <div class="row"><button class="btn gold" id="fAsk">Analizar esta posición</button><button class="btn ai" data-ask="free">Pregúntale</button></div>
-   <label class="row kick" style="gap:10px;cursor:pointer"><input type="checkbox" id="fAuto" checked style="width:20px;height:20px"> Analizar sola después de cada jugada</label>
+   <div class="row" id="fAskRow"><button class="btn gold" id="fAsk">Analizar esta posición</button><button class="btn ai" data-ask="free">Pregúntale</button></div>
+   <label class="row kick" id="fAutoRow" style="gap:10px;cursor:pointer"><input type="checkbox" id="fAuto" checked style="width:20px;height:20px"> Analizar sola después de cada jugada</label>
   </div>
  </div></div>
 </section>
@@ -470,7 +486,7 @@ html{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
  </div></div>
 </section>
 </main>
-<footer>Academia del Mini Peón · Piezas: diseño de Luna · Reglas de juego: chess.js (BSD) · Tu progreso se guarda solo en este navegador.</footer>
+<footer>Academia del Mini Peón · Piezas: diseño de Luna · Reglas de juego: chess.js (BSD) · Motor: Stockfish 19 vía stockfish.js (GPL-3.0) · Tu progreso se guarda solo en este navegador.</footer>
 
 <div id="drawer" aria-hidden="true">
  <header><span id="dPeon"></span><b>Pregúntale al Mini Peón</b><button id="dClose" aria-label="Cerrar">×</button></header>
