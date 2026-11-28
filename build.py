@@ -1,10 +1,4 @@
 import re,json
-css=open('node_modules/chessground/assets/chessground.cburnett.css').read()
-P={}
-for kind,col,url in re.findall(r"piece\.(\w+)\.(\w+)\s*\{\s*background-image:\s*url\('([^']+)'\)",css):
-    k={'pawn':'P','knight':'N','bishop':'B','rook':'R','queen':'Q','king':'K'}[kind]
-    P[('w' if col=='white' else 'b')+k]=url
-assert len(P)==12,P.keys()
 P=json.load(open('src/pieces.json'))
 chess=open('node_modules/chess.js/dist/cjs/chess.js').read().replace('//# sourceMappingURL=chess.js.map','')
 chess='var Chess=(function(){var module={exports:{}};var exports=module.exports;\n'+chess+'\nreturn module.exports.Chess;})();\n'
