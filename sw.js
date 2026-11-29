@@ -1,5 +1,5 @@
 // Mini Peón: funciona sin señal. Cambia VERSION cuando publiques una actualización.
-const VERSION = 'mini-peon-v6';
+const VERSION = 'mini-peon-v7';
 const CORE = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './sf/stockfish.js', './sf/stockfish.wasm'];
 
 self.addEventListener('install', e => {
