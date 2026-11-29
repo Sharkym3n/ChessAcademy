@@ -388,7 +388,7 @@ function validMap(map,turn){const v=Object.values(map);const wk=v.filter(x=>x===
  try{const f2=fen.split(' ');f2[1]=turn==='w'?'b':'w';const c2=new Chess(f2.join(' '));if(c2.inCheck())return {err:`El rey ${turn==='w'?'negro':'blanco'} está en jaque, pero le toca a las ${turn==='w'?'blancas':'negras'}: eso es imposible. Cambia el turno o mueve las piezas.`}}catch(e){}
  return {c,fen}}
 function fEditDraw(){fBoard.set(fakeCh(free.map,free.turn));fBoard.movable(null);fBoard.arrows([]);
- $$('#fEdit [data-turn]').forEach(b=>b.classList.toggle('on',b.dataset.turn===free.turn));
+ fWhoDraw(free.turn);
  $$('#fPal button').forEach(b=>b.classList.toggle('on',b.dataset.p===free.brush))}
 function fSetMode(mode){if(mode==='edit'){free.mode='edit';free.tok++;free.map=mapFromCh(free.ch);free.turn=free.ch.turn();$('#fEdit').hidden=false;$('#fPal').hidden=false;$('#fRes').hidden=true;$('#fOpening').hidden=true;['#fMoves','#fAskRow','#fAutoRow'].forEach(x=>$(x).hidden=true);fEditDraw();
   fPeon.say('<b>Modo poner piezas.</b> Pega una captura con <b>Ctrl+V</b> y reconozco las piezas, o elige una pieza en la paleta de abajo y toca las casillas. Cuando termines, aprieta <b>Listo, analizar</b>.','happy')}
@@ -398,11 +398,12 @@ function fSetMode(mode){if(mode==='edit'){free.mode='edit';free.tok++;free.map=m
  $$('#fMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===free.mode));return true}
 function initFree(){fBoard=Board($('#bFree'),{onMove:fMove,onSquare:fSquare});fPeon=Peon($('#freePeon'));
  try{free.start=store.d.freeStart||null;free.ch=new Chess(free.start||undefined);if(store.d.freeHist)store.d.freeHist.forEach(m=>free.ch.move(m))}catch(e){free.ch=new Chess();free.start=null}
+ $('#fWho .wk').style.backgroundImage=`url("${PIECES.wK}")`;$('#fWho .bk').style.backgroundImage=`url("${PIECES.bK}")`;
+ $('#fWho').onclick=e=>{const b=e.target.closest('[data-turn]');if(b)fSetTurn(b.dataset.turn)};
  const PAL=['wK','wQ','wR','wB','wN','wP','x','bK','bQ','bR','bB','bN','bP'];
  $('#fPal').innerHTML=PAL.map(p=>p==='x'?'<button data-p="x" aria-label="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M19 20H8l-4-4 10-10 6 6-6 6M9 11l5 5"/></svg></button>':`<button data-p="${p}" aria-label="${p[0]==='w'?'blanco':'negro'} ${PNAME[p[1].toLowerCase()]}" style="background-image:url('${PIECES[p]}')"></button>`).join('');
  $('#fPal').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;free.brush=b.dataset.p;fEditDraw()};
  $('#fMode').onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m!==free.mode)fSetMode(b.dataset.m)};
- $$('#fEdit [data-turn]').forEach(b=>b.onclick=()=>{free.turn=b.dataset.turn;fEditDraw()});
  $('#fStartPos').onclick=()=>{free.map=mapFromCh(new Chess());free.turn='w';fEditDraw()};
  $('#fClear').onclick=()=>{free.map={};fEditDraw();fPeon.say('Tablero vacío. Pon las piezas que quieras o pega una captura.','happy')};
  $('#fRot').onclick=()=>{const m={};for(const sq in free.map)m[FILES8[7-FILES8.indexOf(sq[0])]+(9-+sq[1])]=free.map[sq];free.map=m;fEditDraw()};
@@ -489,9 +490,9 @@ async function recognize(blob){const tpl=await templates();let bmp;try{bmp=await
 async function fFromImage(blob){if(!blob||!/^image\//.test(blob.type||'image/'))return;if(free.mode!=='edit')fSetMode('edit');
  fPeon.say('Mirando la imagen… dame un segundo.','think');
  try{const r=await recognize(blob);if(!r.n){fPeon.say('No pude reconocer piezas en esa imagen. Prueba con una captura donde se vea solo el tablero.'+(r.warn||''),'oops');return}
-  free.map=r.map;if(r.turn)free.turn=r.turn;fEditDraw();
+  free.map=r.map;fEditDraw();const who=$('#fWho');who.classList.remove('pulse');void who.offsetWidth;who.classList.add('pulse');
   const kings=Object.values(r.map).filter(p=>p[1]==='K').length;
-  fPeon.say(`<b>¡Listo!</b> Reconocí <b>${r.n}</b> pieza${r.n>1?'s':''}${r.flipped?' (la imagen estaba vista desde las negras, ya la di vuelta)':''}.${r.turn?` Por la última jugada marcada, le toca a las <b>${r.turn==='w'?'blancas':'negras'}</b>.`:' Revisa a quién le toca.'} ${kings!==2?'<b>Ojo:</b> no encontré los dos reyes, corrígelo con la paleta. ':''}${r.low?'Revisa bien: algunas piezas las reconocí con dudas. ':''}Si algo quedó mal, corrígelo con la paleta o usa <b>Girar 180°</b>.${r.warn}`,'wow')}
+  fPeon.say(`<b>¡Listo!</b> Reconocí <b>${r.n}</b> pieza${r.n>1?'s':''}${r.flipped?' (la imagen estaba vista desde las negras, ya la di vuelta)':''}. <b>¿Quién juega?</b> Elígelo arriba del tablero (ahora está en <b>${free.turn==='w'?'blancas':'negras'}</b>). ${kings!==2?'<b>Ojo:</b> no encontré los dos reyes, corrígelo con la paleta. ':''}${r.low?'Revisa bien: algunas piezas las reconocí con dudas. ':''}Si algo quedó mal, corrígelo con la paleta o usa <b>Girar 180°</b>.${r.warn}`,'wow')}
  catch(e){fPeon.say('Uy, no pude leer esa imagen. Prueba con otra captura.','oops')}}
 function initPaste(){
  document.addEventListener('paste',e=>{if(current!=='libre')return;const it=[...(e.clipboardData&&e.clipboardData.items||[])].find(i=>i.type.startsWith('image/'));if(!it)return;e.preventDefault();fFromImage(it.getAsFile())});
@@ -499,12 +500,18 @@ function initPaste(){
  const dz=[$('#fDrop'),$('#bFree')];
  dz.forEach(el=>{el.addEventListener('dragover',e=>{e.preventDefault();$('#fDrop').classList.add('over')});el.addEventListener('dragleave',()=>$('#fDrop').classList.remove('over'));
   el.addEventListener('drop',e=>{e.preventDefault();$('#fDrop').classList.remove('over');const f=[...(e.dataTransfer.files||[])].find(f=>f.type.startsWith('image/'));if(f)fFromImage(f)})})}
+function fWhoDraw(t){$$('#fWho [data-turn]').forEach(b=>{b.classList.toggle('on',b.dataset.turn===t);b.setAttribute('aria-pressed',b.dataset.turn===t)})}
+function fSetTurn(t){$('#fWho').classList.remove('pulse');
+ if(free.mode==='edit'){free.turn=t;fEditDraw();fPeon.say(`Listo: juegan las <b>${t==='w'?'blancas':'negras'}</b>.`,'happy');return}
+ const c=free.ch;if(c.turn()===t)return;
+ const v=validMap(mapFromCh(c),t);if(v.err){fPeon.say(v.err,'oops');fWhoDraw(c.turn());return}
+ free.ch=v.c;free.start=v.fen;fRefresh(true)}
 function fSquare(sq){if(free.mode!=='edit')return;const b=free.brush;
  if(b==='x'||free.map[sq]===b)delete free.map[sq];
  else{if(b[1]==='P'&&/[18]$/.test(sq)){toast('Los peones no pueden ir en la primera ni en la última fila');return}
   if(b[1]==='K'){for(const k in free.map)if(free.map[k]===b)delete free.map[k]}free.map[sq]=b}
  tick(false);fEditDraw()}
-function fRefresh(analyze){const c=free.ch,h=c.history();fBoard.set(c,lastOf(c));fBoard.movable(c.isGameOver()?null:'both');fBoard.arrows([]);
+function fRefresh(analyze){const c=free.ch,h=c.history();fWhoDraw(c.turn());fBoard.set(c,lastOf(c));fBoard.movable(c.isGameOver()?null:'both');fBoard.arrows([]);
  $('#fMoves').innerHTML=movesHTML(h,h.length-1);$('#fMoves').scrollTop=1e5;
  $('#fOpening').innerHTML=free.start?'Posición armada por ti':openingHTML(h,'Apertura: posición inicial');
  store.d.freeHist=h;store.d.freeStart=free.start;store.save();free.tok++;
