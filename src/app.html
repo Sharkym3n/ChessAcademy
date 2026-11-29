@@ -219,6 +219,10 @@ body.bd-purple .promo button{background-color:#f0f1f0}
 .palette button svg{width:55%;height:55%}
 .editbox{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:14px;border:2px dashed var(--brass);background:color-mix(in srgb,var(--brassbg) 8%,var(--card))}
 .editbox[hidden]{display:none}
+.dropzone{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:12px;border-radius:12px;border:2px dashed var(--line);background:var(--card)}
+.dropzone span{font-size:14px;color:var(--muted)}
+.dropzone.over{border-color:var(--brass);background:color-mix(in srgb,var(--brassbg) 15%,var(--card))}
+.dropzone label.btn{cursor:pointer}
 .engine-tag{font-size:12px;font-weight:800;color:var(--muted)}
 .evalbar{position:relative;height:14px;border-radius:999px;background:#2b2b2e;overflow:hidden;border:1px solid var(--line)}
 .evalbar i{position:absolute;left:0;top:0;bottom:0;background:#f4f4f4;transition:width .4s}
@@ -430,6 +434,7 @@ html{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
     <button class="cbtn" id="fReset" aria-label="Volver a la posición inicial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 5v14M18 6l-7 6 7 6"/></svg></button>
     <button class="cbtn" id="fUndo" aria-label="Deshacer jugada"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2"/></svg></button>
     <button class="cbtn" id="fFlip" aria-label="Girar tablero"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 4v13l-3-3M17 20V7l3 3"/></svg></button>
+    <button class="cbtn" id="fTrash" aria-label="Borrar todo el tablero" title="Borrar todo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
    </div>
    <div class="palette" id="fPal" hidden></div>
   </div>
@@ -438,7 +443,8 @@ html{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
    <div class="tabs" id="fMode"><button data-m="move" class="on">Mover piezas</button><button data-m="edit">Poner piezas</button></div>
    <div class="editbox" id="fEdit" hidden>
     <div class="row"><span class="kick">Le toca a:</span><button class="chip" data-turn="w">Blancas</button><button class="chip" data-turn="b">Negras</button></div>
-    <div class="row"><button class="btn sm" id="fStartPos">Posición inicial</button><button class="btn sm" id="fClear">Vaciar tablero</button><button class="btn sm" id="fKings">Solo reyes</button></div>
+    <div class="dropzone" id="fDrop" tabindex="0"><b>Pega una captura del tablero</b><span>Ctrl+V aquí, arrástrala o súbela. Reconozco las piezas solo.</span><label class="btn sm">Subir imagen<input type="file" id="fFile" accept="image/*" hidden></label></div>
+    <div class="row"><button class="btn sm" id="fStartPos">Posición inicial</button><button class="btn sm" id="fClear">Borrar todo</button><button class="btn sm" id="fKings">Solo reyes</button><button class="btn sm" id="fRot">Girar 180°</button></div>
     <p class="kick" style="margin:0">Elige una pieza abajo del tablero y toca las casillas para ponerla. Tocar la misma pieza otra vez la quita.</p>
     <button class="btn gold" id="fDone">Listo, analizar esta posición</button>
    </div>

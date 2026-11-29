@@ -391,7 +391,7 @@ function fEditDraw(){fBoard.set(fakeCh(free.map,free.turn));fBoard.movable(null)
  $$('#fEdit [data-turn]').forEach(b=>b.classList.toggle('on',b.dataset.turn===free.turn));
  $$('#fPal button').forEach(b=>b.classList.toggle('on',b.dataset.p===free.brush))}
 function fSetMode(mode){if(mode==='edit'){free.mode='edit';free.tok++;free.map=mapFromCh(free.ch);free.turn=free.ch.turn();$('#fEdit').hidden=false;$('#fPal').hidden=false;$('#fRes').hidden=true;$('#fOpening').hidden=true;['#fMoves','#fAskRow','#fAutoRow'].forEach(x=>$(x).hidden=true);fEditDraw();
-  fPeon.say('<b>Modo poner piezas.</b> Elige una pieza en la paleta de abajo del tablero y toca las casillas. Cuando termines, aprieta <b>Listo, analizar</b>.','happy')}
+  fPeon.say('<b>Modo poner piezas.</b> Pega una captura con <b>Ctrl+V</b> y reconozco las piezas, o elige una pieza en la paleta de abajo y toca las casillas. Cuando termines, aprieta <b>Listo, analizar</b>.','happy')}
  else{const v=validMap(free.map,free.turn);if(v.err){fPeon.say(v.err,'oops');return false}
   free.mode='move';free.ch=v.c;free.start=(v.fen.split(' ').slice(0,4).join(' ')===new Chess().fen().split(' ').slice(0,4).join(' '))?null:v.fen;
   $('#fEdit').hidden=true;$('#fPal').hidden=true;$('#fOpening').hidden=false;['#fMoves','#fAskRow','#fAutoRow'].forEach(x=>$(x).hidden=false);fRefresh(true)}
@@ -404,7 +404,10 @@ function initFree(){fBoard=Board($('#bFree'),{onMove:fMove,onSquare:fSquare});fP
  $('#fMode').onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m!==free.mode)fSetMode(b.dataset.m)};
  $$('#fEdit [data-turn]').forEach(b=>b.onclick=()=>{free.turn=b.dataset.turn;fEditDraw()});
  $('#fStartPos').onclick=()=>{free.map=mapFromCh(new Chess());free.turn='w';fEditDraw()};
- $('#fClear').onclick=()=>{free.map={};fEditDraw()};
+ $('#fClear').onclick=()=>{free.map={};fEditDraw();fPeon.say('Tablero vacío. Pon las piezas que quieras o pega una captura.','happy')};
+ $('#fRot').onclick=()=>{const m={};for(const sq in free.map)m[FILES8[7-FILES8.indexOf(sq[0])]+(9-+sq[1])]=free.map[sq];free.map=m;fEditDraw()};
+ $('#fTrash').onclick=()=>{if(free.mode!=='edit')fSetMode('edit');free.map={};fEditDraw();fPeon.say('Borré todo el tablero. Pon las piezas que quieras o pega una captura con <b>Ctrl+V</b>.','happy')};
+ initPaste();
  $('#fKings').onclick=()=>{free.map={e1:'wK',e8:'bK'};fEditDraw()};
  $('#fDone').onclick=()=>fSetMode('move');
  $('#fUndo').onclick=()=>{if(free.mode==='move'&&free.ch.undo()){fRefresh(true)}};
@@ -414,6 +417,88 @@ function initFree(){fBoard=Board($('#bFree'),{onMove:fMove,onSquare:fSquare});fP
  $('#fAuto').checked=store.d.freeAuto!==false;$('#fAuto').onchange=e=>{store.d.freeAuto=e.target.checked;store.save();if(e.target.checked)fAnalyze()};
  $('#fMoves').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const n=+b.dataset.i+1,h=free.ch.history();free.ch=new Chess(free.start||undefined);h.slice(0,n).forEach(m=>free.ch.move(m));fRefresh(true)};
  $('#fRes').onclick=e=>{const g=e.target.closest('[data-play]');if(g){fMove(JSON.parse(g.dataset.play));return}const c=e.target.closest('.cand');if(c&&c.dataset.arrow){$$('#fRes .cand').forEach(z=>z.classList.toggle('on',z===c));const[a,b,col]=c.dataset.arrow.split(',');fBoard.arrows([[a,b,col]])}}}
+/* ---- reconocer un tablero desde una imagen ---- */
+let TPL=null;const TN=40;
+const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});
+function fillHoles(m,w,h){const out=m.slice(),seen=new Uint8Array(w*h),st=[];
+ for(let x=0;x<w;x++){st.push(x,(h-1)*w+x)}for(let y=0;y<h;y++){st.push(y*w,y*w+w-1)}
+ while(st.length){const i=st.pop();if(seen[i]||m[i])continue;seen[i]=1;const x=i%w,y=(i/w)|0;if(x>0)st.push(i-1);if(x<w-1)st.push(i+1);if(y>0)st.push(i-w);if(y<h-1)st.push(i+w)}
+ for(let i=0;i<w*h;i++)if(!seen[i])out[i]=1;return out}
+let CTPL=null;const CS=32;
+async function colorTemplates(){if(CTPL)return CTPL;CTPL={};const cv=document.createElement('canvas');cv.width=cv.height=CS;const x=cv.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';
+ for(const k in PIECES){const img=await loadImg(PIECES[k]);x.clearRect(0,0,CS,CS);x.drawImage(img,0,0,CS,CS);CTPL[k]=Float32Array.from(x.getImageData(0,0,CS,CS).data)}return CTPL}
+async function templates(){if(TPL)return TPL;TPL={};const cv=document.createElement('canvas');cv.width=cv.height=TN;const x=cv.getContext('2d',{willReadFrequently:true});
+ for(const t of 'KQRBNP'){const img=await loadImg(PIECES['w'+t]);x.clearRect(0,0,TN,TN);x.drawImage(img,0,0,TN,TN);const d=x.getImageData(0,0,TN,TN).data,m=new Uint8Array(TN*TN);for(let i=0;i<TN*TN;i++)m[i]=d[i*4+3]>110?1:0;TPL[t]=fillHoles(m,TN,TN)}return TPL}
+function sqScore(a,t){let best=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){let inter=0,uni=0;for(let y=0;y<TN;y++)for(let x=0;x<TN;x++){const ty=y+dy,tx=x+dx;const bv=ty>=0&&ty<TN&&tx>=0&&tx<TN?t[ty*TN+tx]:0,av=a[y*TN+x];if(av&&bv)inter++;if(av||bv)uni++}const s=uni?inter/uni:0;if(s>best)best=s}return best}
+async function recognize(blob){const tpl=await templates();let bmp;try{bmp=await createImageBitmap(blob)}catch(e){const u=URL.createObjectURL(blob);bmp=await loadImg(u)}
+ const W=bmp.width,H=bmp.height,cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(bmp,0,0);const D=cx.getImageData(0,0,W,H).data;
+ const px=(x,y)=>{const i=(y*W+x)*4;return [D[i],D[i+1],D[i+2]]};
+ // recorta bordes lisos (marcos) por fuera del tablero
+ const lineStd=(get,n)=>{let s=[0,0,0],q=[0,0,0];for(let k=0;k<n;k++){const c=get(k);for(let j=0;j<3;j++){s[j]+=c[j];q[j]+=c[j]*c[j]}}return Math.max(...[0,1,2].map(j=>Math.sqrt(Math.max(0,q[j]/n-(s[j]/n)**2))))};
+ let x0=0,x1=W-1,y0=0,y1=H-1;const lim=Math.round(Math.min(W,H)*0.45);
+ while(y0<lim&&lineStd(k=>px(k,y0),W)<14)y0++;while(H-1-y1<lim&&lineStd(k=>px(k,y1),W)<14)y1--;
+ while(x0<lim&&lineStd(k=>px(x0,k),H)<14)x0++;while(W-1-x1<lim&&lineStd(k=>px(x1,k),H)<14)x1--;
+ let bw=x1-x0+1,bh=y1-y0+1;const ratio=bw/bh;let warn='';
+ if(ratio<0.88||ratio>1.14){warn=' La imagen no parece ser solo el tablero: para mejores resultados recórtala justo al borde del tablero.';const s=Math.min(bw,bh);x0+=Math.floor((bw-s)/2);y0+=Math.floor((bh-s)/2);bw=bh=s}
+ const sw=bw/8,sh=bh/8,dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+ const squares=[];
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){const sx=x0+c*sw,sy=y0+r*sh,n=Math.max(16,Math.round(Math.min(sw,sh)));
+  const P=(u,v)=>px(Math.min(W-1,Math.floor(sx+u*sw)),Math.min(H-1,Math.floor(sy+v*sh)));
+  // color de fondo: mediana del borde de la casilla, evitando las esquinas con coordenadas
+  const samp=[];for(let k=0;k<24;k++){const t=0.3+0.4*k/23;samp.push(P(t,0.04),P(0.04,t+0.0),P(0.96,t-0.1),P(t-0.1,0.96))}
+  const bg=[0,1,2].map(j=>samp.map(q=>q[j]).sort((a,b)=>a-b)[samp.length>>1]);
+  const m=new Uint8Array(n*n);let lab=null;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const u=(x+.5)/n,v=(y+.5)/n;if((u<0.24&&v<0.3)||(u>0.74&&v>0.72))continue;m[y*n+x]=dist(P(u,v),bg)>48?1:0}
+  const f=fillHoles(m,n,n);let area=0,lumS=0,lumN=0;for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(f[y*n+x]){area++;const q=P((x+.5)/n,(y+.5)/n);const L=(q[0]+q[1]+q[2])/3;if(m[y*n+x]&&dist(q,bg)>48){}lumS+=L;lumN++}
+  // reducir a 40x40
+  const a=new Uint8Array(TN*TN);for(let y=0;y<TN;y++)for(let x=0;x<TN;x++){let cnt=0,tot=0;const ya=Math.floor(y*n/TN),yb=Math.max(ya+1,Math.floor((y+1)*n/TN)),xa=Math.floor(x*n/TN),xb=Math.max(xa+1,Math.floor((x+1)*n/TN));for(let yy=ya;yy<yb;yy++)for(let xx=xa;xx<xb;xx++){tot++;cnt+=f[yy*n+xx]}a[y*TN+x]=cnt*2>=tot?1:0}
+  // etiqueta de coordenada (arriba a la izquierda) para saber la orientación
+  if(c===0){let mnx=1e9,mxx=-1,mny=1e9,mxy=-1;for(let y=0;y<n*0.3;y++)for(let x=0;x<n*0.24;x++){const q=P((x+.5)/n,(y+.5)/n);if(dist(q,bg)>60){mnx=Math.min(mnx,x);mxx=Math.max(mxx,x);mny=Math.min(mny,y);mxy=Math.max(mxy,y)}}if(mxx>=0&&mxy-mny>n*0.06)lab=(mxx-mnx+1)/(mxy-mny+1)}
+  squares.push({r,c,bg,a,area:area/(n*n),lum:lumN?lumS/lumN:0,lab})}
+ // casillas resaltadas (última jugada): fondo distinto de los dos colores normales
+ const keyOf=b=>b.map(v=>Math.round(v/24)).join(',');const cnt={};squares.forEach(q=>{const k=keyOf(q.bg);cnt[k]=(cnt[k]||0)+1});
+ const top2=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,2).map(e=>e[0].split(',').map(v=>v*24));
+ squares.forEach(q=>q.hl=top2.length===2&&top2.every(t=>dist(q.bg,t)>40));
+ // piezas: 1) calco a color de tus 12 piezas sobre el fondo real de cada casilla
+ const ctpl=await colorTemplates();const G=document.createElement('canvas');G.width=G.height=CS*8;const gx=G.getContext('2d',{willReadFrequently:true});gx.imageSmoothingQuality='high';gx.drawImage(cv,x0,y0,bw,bh,0,0,CS*8,CS*8);const GD=gx.getImageData(0,0,CS*8,CS*8).data;
+ const skip=(x,y)=>(x<CS*0.24&&y<CS*0.3)||(x>CS*0.74&&y>CS*0.72);
+ for(const q of squares){const ox=q.c*CS,oy=q.r*CS,A=(x,y,j)=>GD[((oy+y)*CS*8+ox+x)*4+j];
+  const bgS=[];for(let k=3;k<CS-3;k++){bgS.push([A(k,1,0),A(k,1,1),A(k,1,2)],[A(1,k,0),A(1,k,1),A(1,k,2)],[A(CS-2,k,0),A(CS-2,k,1),A(CS-2,k,2)])}
+  const bg=[0,1,2].map(j=>bgS.map(v=>v[j]).sort((a,b)=>a-b)[bgS.length>>1]);
+  let empty=0,cnt=0;for(let y=0;y<CS;y++)for(let x=0;x<CS;x++){if(skip(x,y))continue;cnt++;for(let j=0;j<3;j++)empty+=Math.abs(A(x,y,j)-bg[j])}empty/=cnt*3;
+  let best=null,be=1e9;
+  for(const k in ctpl){const T=ctpl[k];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){let e=0;
+    for(let y=0;y<CS;y++){const ty=y+dy;for(let x=0;x<CS;x++){if(skip(x,y))continue;const tx=x+dx;let a=0,i=0;if(ty>=0&&ty<CS&&tx>=0&&tx<CS){i=(ty*CS+tx)*4;a=T[i+3]/255}
+     for(let j=0;j<3;j++)e+=Math.abs(A(x,y,j)-(a*T[i+j]+(1-a)*bg[j]))}if(e>be*cnt*3)break}
+    e/=cnt*3;if(e<be){be=e;best=k}}}
+  q.cerr=be;q.cempty=empty;q.cbest=be<empty*0.62&&empty>6?best:null}
+ // 2) silueta como respaldo (sirve para otros juegos de piezas)
+ const found=[];
+ for(const q of squares){let p=null,conf=0;
+  if(q.cbest&&q.cerr<26){p=q.cbest;conf=1-q.cerr/40}
+  else if(q.area>=0.07){let bt=null,bs=0;for(const t in tpl){const sc=sqScore(q.a,tpl[t]);if(sc>bs){bs=sc;bt=t}}if(bs>=0.45){p=(q.lum>150?'w':'b')+bt;conf=bs}else if(q.cbest){p=q.cbest;conf=0.5}}
+  if(p){q.p=p;q.conf=conf;found.push(q)}}
+ // orientación: el número de arriba a la izquierda es "8" (blancas abajo) o "1" (negras abajo)
+ const tl=squares.find(q=>q.r===0&&q.c===0).lab,bl=squares.find(q=>q.r===7&&q.c===0).lab;let flipped=false,orientWhy='';
+ if(tl&&bl){flipped=tl<bl*0.8;orientWhy='por las coordenadas'}
+ else{const avg=col=>{const l=found.filter(q=>q.p===col+'P');return l.length?l.reduce((s,q)=>s+q.r,0)/l.length:null};const wp=avg('w'),bp=avg('b');if(wp!=null&&bp!=null){flipped=wp<bp;orientWhy='por los peones'}}
+ const map={};for(const q of found){const file=FILES8[flipped?7-q.c:q.c],rank=flipped?q.r+1:8-q.r;map[file+rank]=q.p}
+ // turno: si la última jugada está resaltada, juega el otro color
+ let turn=null;const hl=squares.filter(q=>q.hl);if(hl.length===2){const moved=hl.find(q=>q.p);if(moved)turn=moved.p[0]==='w'?'b':'w'}
+ return {map,flipped,orientWhy,turn,n:found.length,warn,low:found.filter(q=>q.conf<0.6).length}}
+async function fFromImage(blob){if(!blob||!/^image\//.test(blob.type||'image/'))return;if(free.mode!=='edit')fSetMode('edit');
+ fPeon.say('Mirando la imagen… dame un segundo.','think');
+ try{const r=await recognize(blob);if(!r.n){fPeon.say('No pude reconocer piezas en esa imagen. Prueba con una captura donde se vea solo el tablero.'+(r.warn||''),'oops');return}
+  free.map=r.map;if(r.turn)free.turn=r.turn;fEditDraw();
+  const kings=Object.values(r.map).filter(p=>p[1]==='K').length;
+  fPeon.say(`<b>¡Listo!</b> Reconocí <b>${r.n}</b> pieza${r.n>1?'s':''}${r.flipped?' (la imagen estaba vista desde las negras, ya la di vuelta)':''}.${r.turn?` Por la última jugada marcada, le toca a las <b>${r.turn==='w'?'blancas':'negras'}</b>.`:' Revisa a quién le toca.'} ${kings!==2?'<b>Ojo:</b> no encontré los dos reyes, corrígelo con la paleta. ':''}${r.low?'Revisa bien: algunas piezas las reconocí con dudas. ':''}Si algo quedó mal, corrígelo con la paleta o usa <b>Girar 180°</b>.${r.warn}`,'wow')}
+ catch(e){fPeon.say('Uy, no pude leer esa imagen. Prueba con otra captura.','oops')}}
+function initPaste(){
+ document.addEventListener('paste',e=>{if(current!=='libre')return;const it=[...(e.clipboardData&&e.clipboardData.items||[])].find(i=>i.type.startsWith('image/'));if(!it)return;e.preventDefault();fFromImage(it.getAsFile())});
+ $('#fFile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(f)fFromImage(f);e.target.value=''};
+ const dz=[$('#fDrop'),$('#bFree')];
+ dz.forEach(el=>{el.addEventListener('dragover',e=>{e.preventDefault();$('#fDrop').classList.add('over')});el.addEventListener('dragleave',()=>$('#fDrop').classList.remove('over'));
+  el.addEventListener('drop',e=>{e.preventDefault();$('#fDrop').classList.remove('over');const f=[...(e.dataTransfer.files||[])].find(f=>f.type.startsWith('image/'));if(f)fFromImage(f)})})}
 function fSquare(sq){if(free.mode!=='edit')return;const b=free.brush;
  if(b==='x'||free.map[sq]===b)delete free.map[sq];
  else{if(b[1]==='P'&&/[18]$/.test(sq)){toast('Los peones no pueden ir en la primera ni en la última fila');return}
